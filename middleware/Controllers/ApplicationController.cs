@@ -1,6 +1,5 @@
 using DatabaseSOLID;
 using Microsoft.AspNetCore.Mvc;
-using Middleware.Models.Dtos;
 
 namespace ApplicationSOLID.Controllers;
 
@@ -33,7 +32,7 @@ public class ApplicationController : ControllerBase
     [HttpPost]
     [ProducesResponseType(typeof(Application), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    public async Task<IActionResult> Create([FromBody] CreateApplicationRequest request)
+    public async Task<IActionResult> Create([FromBody] Application request)
     {
         if (request.ResType != "application")
             return BadRequest(new { error = "Invalid res-type. Expected 'application'." });
@@ -54,7 +53,7 @@ public class ApplicationController : ControllerBase
     [ProducesResponseType(typeof(Application), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> Update([FromRoute] string resourceName, [FromBody] UpdateApplicationRequest request)
+    public async Task<IActionResult> Update([FromRoute] string resourceName, [FromBody] Application request)
     {
         if (request.ResType != "application")
             return BadRequest(new { error = "Invalid res-type. Expected 'application'." });

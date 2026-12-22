@@ -1,6 +1,5 @@
 using DatabaseSOLID;
 using Microsoft.AspNetCore.Mvc;
-using Middleware.Models.Dtos;
 
 namespace ChannelSOLID.Controllers;
 
@@ -34,7 +33,7 @@ public class ChannelController : ControllerBase
     [ProducesResponseType(typeof(Channel), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> Create([FromRoute] string appName, [FromBody] CreateChannelRequest request)
+    public async Task<IActionResult> Create([FromRoute] string appName, [FromBody] Channel request)
     {
         if (request.ResType != "channel")
             return BadRequest(new { error = "Invalid res-type. Expected 'channel'." });
@@ -58,7 +57,7 @@ public class ChannelController : ControllerBase
     [ProducesResponseType(typeof(Channel), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> Update([FromRoute] string appName, [FromRoute] string resourceName, [FromBody] UpdateChannelRequest request)
+    public async Task<IActionResult> Update([FromRoute] string appName, [FromRoute] string resourceName, [FromBody] Channel request)
     {
         if (request.ResType != "channel")
             return BadRequest(new { error = "Invalid res-type. Expected 'channel'." });
