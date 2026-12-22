@@ -1,0 +1,172 @@
+opencollection: 1.0.0
+info:
+  name: SOLID-Middleware
+config:
+  proxy:
+    inherit: true
+    config:
+      protocol: http
+      hostname: ''
+      port: ''
+      auth:
+        username: ''
+        password: ''
+      bypassProxy: ''
+items:
+  - info:
+      name: Create application
+      type: http
+      seq: 1
+    http:
+      method: POST
+      url: '{{host}}/api/solid'
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "res-type": "application",
+            "resource-name": "app1",
+            "resource-desc": "Sample application"
+          }
+    settings:
+      encodeUrl: true
+      timeout: 0
+      followRedirects: true
+      maxRedirects: 5
+      forwardAuthorizationHeader: false
+  - info:
+      name: Get application
+      type: http
+      seq: 2
+    http:
+      method: GET
+      url: '{{host}}/api/solid/app1'
+    settings:
+      encodeUrl: true
+      timeout: 0
+      followRedirects: true
+      maxRedirects: 5
+      forwardAuthorizationHeader: false
+  - info:
+      name: Update application
+      type: http
+      seq: 3
+    http:
+      method: PUT
+      url: '{{host}}/api/solid/app1'
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "res-type": "application",
+            "resource-desc": "Updated application"
+          }
+    settings:
+      encodeUrl: true
+      timeout: 0
+      followRedirects: true
+      maxRedirects: 5
+      forwardAuthorizationHeader: false
+  - info:
+      name: Create channel
+      type: http
+      seq: 4
+    http:
+      method: POST
+      url: '{{host}}/api/solid/app1'
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "res-type": "channel",
+            "resource-name": "channel1",
+            "resource-desc": "Sample channel"
+          }
+    settings:
+      encodeUrl: true
+      timeout: 0
+      followRedirects: true
+      maxRedirects: 5
+      forwardAuthorizationHeader: false
+  - info:
+      name: Get channel
+      type: http
+      seq: 5
+    http:
+      method: GET
+      url: '{{host}}/api/solid/app1/channel1'
+    settings:
+      encodeUrl: true
+      timeout: 0
+      followRedirects: true
+      maxRedirects: 5
+      forwardAuthorizationHeader: false
+  - info:
+      name: Update channel
+      type: http
+      seq: 6
+    http:
+      method: PUT
+      url: '{{host}}/api/solid/app1/channel1'
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "res-type": "channel",
+            "resource-desc": "Updated channel"
+          }
+    settings:
+      encodeUrl: true
+      timeout: 0
+      followRedirects: true
+      maxRedirects: 5
+      forwardAuthorizationHeader: false
+  - info:
+      name: Delete channel
+      type: http
+      seq: 7
+    http:
+      method: DELETE
+      url: '{{host}}/api/solid/app1/channel1'
+    settings:
+      encodeUrl: true
+      timeout: 0
+      followRedirects: true
+      maxRedirects: 5
+      forwardAuthorizationHeader: false
+  - info:
+      name: Delete application
+      type: http
+      seq: 8
+    http:
+      method: DELETE
+      url: '{{host}}/api/solid/app1'
+    settings:
+      encodeUrl: true
+      timeout: 0
+      followRedirects: true
+      maxRedirects: 5
+      forwardAuthorizationHeader: false
+request:
+  variables:
+    - name: host
+      value: 'http://localhost:8765'
+bundled: true
+extensions:
+  bruno:
+    ignore:
+      - node_modules
+      - .git
+    exportedUsing: Bruno

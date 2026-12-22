@@ -1,25 +1,37 @@
+using System.Reflection;
+using DatabaseSOLID;
+using Microsoft.OpenApi;
+
 var builder = WebApplication.CreateBuilder(args);
 
-// // Add services to the container.
-// // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
-// builder.Services.AddOpenApi();
 builder.Services.AddControllers();
-builder.Services.AddSwaggerGen();
+builder.Services.AddSingleton<SOLIDDatabase>();
 
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen(options =>
+{
+    options.SwaggerDoc("v1", new OpenApiInfo
+    {
+        Title = "SOLID Middleware API",
+        Version = "v1",
+        Description = "Service-Oriented Layer for Interoperable Data (ESTG/IPLeiria - IS 2026/2027)."
+    });
+
+    var xmlFile = $"{Assembly.GetExecutingAssembly().GetName().Name}.xml";
+    var xmlPath = Path.Combine(AppContext.BaseDirectory, xmlFile);
+    if (File.Exists(xmlPath))
+    {
+        options.IncludeXmlComments(xmlPath);
+    }
+});
 
 var app = builder.Build();
 
+app.Services.GetRequiredService<SOLIDDatabase>().Initialize();
+
 app.UseSwagger();
 app.UseSwaggerUI();
+
 app.MapControllers();
-
-// // Configure the HTTP request pipeline.
-// if (app.Environment.IsDevelopment())
-// {
-//     app.MapOpenApi();
-// }
-
-app.UseHttpsRedirection();
-
 
 app.Run();

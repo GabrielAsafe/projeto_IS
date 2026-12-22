@@ -1,96 +1,88 @@
-using Microsoft.AspNetCore.Mvc;
-using ChannelSOLID;
 using DatabaseSOLID;
-
+using Microsoft.AspNetCore.Mvc;
+using Middleware.Models.Dtos;
 
 namespace ChannelSOLID.Controllers;
 
 [ApiController]
 [Route("api/solid/{appName}")]
+[Produces("application/json")]
 public class ChannelController : ControllerBase
 {
+    private readonly SOLIDDatabase _database;
 
-    private SOLIDDatabase _database;
-
-    public ChannelController()
+    public ChannelController(SOLIDDatabase database)
     {
-        _database = new SOLIDDatabase();
+        _database = database;
     }
 
+    /// <summary>Gets a Channel.</summary>
     [HttpGet("{name}")]
-    public IActionResult GetByName([FromRoute] String appName, [FromRoute] String name)
+    [ProducesResponseType(typeof(Channel), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetByName([FromRoute] string appName, [FromRoute] string name)
     {
-
-        var channel = _database.GetChannelByName(appName, name);
+        var channel = await _database.GetChannelByNameAsync(appName, name);
         if (channel is null)
-        {
-            return NotFound();
-        }
+            return NotFound(new { error = $"Channel '{name}' under application '{appName}' not found." });
 
         return Ok(channel);
     }
 
-    [HttpPost()]
-    public async Task<IActionResult> Create([FromRoute] String appName, [FromBody] Channel channel)
+        /// <summary>Creates a new Channel resource. Auto-generates resource-name if empty or already taken.</summary>
+    [HttpPost]
+    [ProducesResponseType(typeof(Channel), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Create([FromRoute] string appName, [FromBody] CreateChannelRequest request)
     {
+        if (request.ResType != "channel")
+            return BadRequest(new { error = "Invalid res-type. Expected 'channel'." });
 
         try
         {
-            if (channel.ResType != "channel")
-            {
-                return BadRequest("Invalid res-type");
-            }
+            var created = await _database.CreateChannelAsync(appName, request.ResourceName?.Trim(), request.ResourceDesc);
+            if (created is null)
+                return NotFound(new { error = $"Parent application '{appName}' not found." });
 
-            if (_database.GetChannelByName(appName, channel.ResourceName) != null || string.IsNullOrWhiteSpace(channel.ResourceName))
-            {
-                channel.ResourceName = "channel-" + (_database.GetAllChannels(appName).Count + 1);
-            }
-
-            string resourceName = await _database.CreateChannel(appName, channel);
-
-            channel.ResourceName = resourceName;
-            return CreatedAtAction(nameof(GetByName), new { name = channel.ResourceName }, channel);
-
-
+            return CreatedAtAction(nameof(GetByName), new { appName, name = created.ResourceName }, created);
         }
-        catch (System.Exception)
+        catch (Exception)
         {
-
-            return BadRequest();
+            return StatusCode(StatusCodes.Status500InternalServerError, new { error = "Failed to create channel." });
         }
-
     }
-
+    
+    /// <summary>Update a application resource.</summary>
     [HttpPut("{resourceName}")]
-    public IActionResult Update([FromRoute] String appName, [FromRoute] String resourceName, [FromBody] Channel channel)
+    [ProducesResponseType(typeof(Channel), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Update([FromRoute] string appName, [FromRoute] string resourceName, [FromBody] UpdateChannelRequest request)
     {
+        if (request.ResType != "channel")
+            return BadRequest(new { error = "Invalid res-type. Expected 'channel'." });
 
+        if (!string.IsNullOrWhiteSpace(request.ResourceName) && request.ResourceName != resourceName)
+            return BadRequest(new { error = "Changing resource-name via PUT is not allowed." });
 
-        int result = _database.UpdateChannel(appName, resourceName, channel);
-        if (result == 1)
-        {
-            return NoContent();
-        }
-        else
-        {
-            return BadRequest();
-        }
+        var updated = await _database.UpdateChannelAsync(appName, resourceName, request.ResourceDesc);
+        if (updated is null)
+            return NotFound(new { error = $"Channel '{resourceName}' under application '{appName}' not found." });
+
+        return Ok(updated);
     }
 
+    /// <summary>Deletes a application resource.</summary>
     [HttpDelete("{resourceName}")]
-    public IActionResult Delete([FromRoute] String appName, [FromRoute] String resourceName)
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Delete([FromRoute] string appName, [FromRoute] string resourceName)
     {
-        int result = _database.DeleteChannel(appName, resourceName);
-        if (result == 1)
-        {
-            return NoContent();
-        }
-        else
-        {
-            return BadRequest();
-        }
+        var deleted = await _database.DeleteChannelAsync(appName, resourceName);
+        if (!deleted)
+            return NotFound(new { error = $"Channel '{resourceName}' under application '{appName}' not found." });
 
-
+        return NoContent();
     }
-
 }

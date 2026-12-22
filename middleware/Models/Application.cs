@@ -5,7 +5,7 @@ namespace ApplicationSOLID;
 public class Application
 {    
     [JsonIgnore]
-    public int id { get; set; }
+    public int Id { get; set; }
 
     [JsonPropertyName("res-type")]
     public string ResType { get; set; } = string.Empty;

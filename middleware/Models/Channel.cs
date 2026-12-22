@@ -6,7 +6,7 @@ public class Channel
 {    
 
     [JsonIgnore]
-    public int id { get; set; }
+    public int Id { get; set; }
 
     [JsonPropertyName("res-type")]
     public string ResType { get; set; } = string.Empty;
@@ -21,6 +21,6 @@ public class Channel
     public string DtCreation { get; set; } = string.Empty;
 
     [JsonIgnore]
-    public int App_ID {get; set; }
+    public int AppId {get; set; }
 
 }

@@ -1,96 +1,84 @@
-using Microsoft.AspNetCore.Mvc;
-using ApplicationSOLID;
 using DatabaseSOLID;
-
+using Microsoft.AspNetCore.Mvc;
+using Middleware.Models.Dtos;
 
 namespace ApplicationSOLID.Controllers;
 
 [ApiController]
 [Route("api/solid")]
+[Produces("application/json")]
 public class ApplicationController : ControllerBase
 {
+    private readonly SOLIDDatabase _database;
 
-    private SOLIDDatabase _database;
-
-    public ApplicationController()
+    public ApplicationController(SOLIDDatabase database)
     {
-        _database = new SOLIDDatabase();
+        _database = database;
     }
 
+    /// <summary>Gets a application.</summary>
     [HttpGet("{name}")]
-    public IActionResult GetByName([FromRoute] String name)
+    [ProducesResponseType(typeof(Application), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetByName([FromRoute] string name)
     {
-
-        var application = _database.GetApplicationsByName(name);
+        var application = await _database.GetApplicationByNameAsync(name);
         if (application is null)
-        {
-            return NotFound();
-        }
+            return NotFound(new { error = $"Application '{name}' not found." });
 
         return Ok(application);
     }
 
-    [HttpPost()]
-    public async Task<IActionResult> Create([FromBody] Application application)
+    /// <summary>Creates a new application resource. Auto-generates resource-name if empty or already taken.</summary>
+    [HttpPost]
+    [ProducesResponseType(typeof(Application), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> Create([FromBody] CreateApplicationRequest request)
     {
+        if (request.ResType != "application")
+            return BadRequest(new { error = "Invalid res-type. Expected 'application'." });
 
         try
         {
-            if (application.ResType != "application")
-            {
-                return BadRequest("Invalid res-type");
-            }
-
-            if (_database.GetApplicationsByName(application.ResourceName) != null || string.IsNullOrWhiteSpace(application.ResourceName))
-            {
-                application.ResourceName = "app-" + (_database.GetAllApplications().Count + 1);
-            }
-
-            string resourceName = await _database.CreateApplication(application);
-
-            application.ResourceName = resourceName;
-            return CreatedAtAction(nameof(GetByName), new { name = application.ResourceName }, application);
-
-
+            var created = await _database.CreateApplicationAsync(request.ResourceName?.Trim(), request.ResourceDesc);
+            return CreatedAtAction(nameof(GetByName), new { name = created.ResourceName }, created);
         }
-        catch (System.Exception)
+        catch (Exception)
         {
-
-            return BadRequest();
+            return StatusCode(StatusCodes.Status500InternalServerError, new { error = "Failed to create application." });
         }
-
     }
 
+    /// <summary>Update a application resource.</summary>
     [HttpPut("{resourceName}")]
-    public IActionResult Update([FromRoute] String resourceName, [FromBody] Application application)
+    [ProducesResponseType(typeof(Application), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Update([FromRoute] string resourceName, [FromBody] UpdateApplicationRequest request)
     {
+        if (request.ResType != "application")
+            return BadRequest(new { error = "Invalid res-type. Expected 'application'." });
 
+        if (!string.IsNullOrWhiteSpace(request.ResourceName) && request.ResourceName != resourceName)
+            return BadRequest(new { error = "Changing resource-name via PUT is not allowed." });
 
-        int result = _database.UpdateApplication(resourceName, application);
-        if (result == 1)
-        {
-            return NoContent();
-        }
-        else
-        {
-            return BadRequest();
-        }
+        var updated = await _database.UpdateApplicationAsync(resourceName, request.ResourceDesc);
+        if (updated is null)
+            return NotFound(new { error = $"Application '{resourceName}' not found." });
+
+        return Ok(updated);
     }
 
+    /// <summary>Deletes a application resource.</summary>
     [HttpDelete("{resourceName}")]
-    public IActionResult Delete([FromRoute] String resourceName)
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Delete([FromRoute] string resourceName)
     {
-        int result = _database.DeleteApplication(resourceName);
-        if (result == 1)
-        {
-            return NoContent();
-        }
-        else
-        {
-            return BadRequest();
-        }
+        var deleted = await _database.DeleteApplicationAsync(resourceName);
+        if (!deleted)
+            return NotFound(new { error = $"Application '{resourceName}' not found." });
 
-
+        return NoContent();
     }
-
 }

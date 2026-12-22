@@ -7,339 +7,337 @@ namespace DatabaseSOLID;
 public class SOLIDDatabase
 {
 
-    private string connectionString = "Data Source=SOLID.db";
-    public SOLIDDatabase()
+    private readonly string _connectionString;
+
+    public SOLIDDatabase(IConfiguration configuration)
     {
-        CreateDatabase();
+        var configured = configuration.GetConnectionString("DefaultConnection") ?? "Data Source=SOLID.db";
+        _connectionString = ResolveConnectionString(configured);
+    }
+    private static string ResolveConnectionString(string cs)
+    {
+        var builder = new SqliteConnectionStringBuilder(cs);
+        if (!Path.IsPathRooted(builder.DataSource))
+        {
+            builder.DataSource = Path.Combine(AppContext.BaseDirectory, builder.DataSource);
+        }
+        return builder.ToString();
     }
 
-    private void CreateDatabase()
+    private async Task<SqliteConnection> OpenConnectionAsync()
     {
-        using SqliteConnection connection = new SqliteConnection(connectionString);
+        var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync();
+
+        await using var pragma = connection.CreateCommand();
+        pragma.CommandText = "PRAGMA foreign_keys = ON;";
+        await pragma.ExecuteNonQueryAsync();
+
+        return connection;
+    }
+
+    public void Initialize()
+    {
+        using SqliteConnection connection = new SqliteConnection(_connectionString);
         connection.Open();
 
-        SqliteCommand command = connection.CreateCommand();
+        using var pragma = connection.CreateCommand();
+        pragma.CommandText = "PRAGMA foreign_keys = ON;";
+        pragma.ExecuteNonQuery();
 
+        SqliteCommand command = connection.CreateCommand();
         command.CommandText =
-        @"
-        CREATE TABLE IF NOT EXISTS Applications
-        (
-        Id INTEGER PRIMARY KEY AUTOINCREMENT, 
-        ResType TEXT NOT NULL,
-        ResourceName TEXT UNIQUE NOT NULL,
-        ResourceDesc TEXT NOT NULL,
-        DtCreation TEXT NOT NULL
-        );
-        ";
+            @"
+                CREATE TABLE IF NOT EXISTS Applications (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT, 
+                    ResType TEXT NOT NULL,
+                    ResourceName TEXT UNIQUE NOT NULL,
+                    ResourceDesc TEXT NOT NULL,
+                    DtCreation TEXT NOT NULL
+                );
+            ";
 
         command.CommandText +=
-        @"
-        CREATE TABLE IF NOT EXISTS Channels
-        (
-        Id INTEGER PRIMARY KEY AUTOINCREMENT, 
-        ResType TEXT NOT NULL,
-        ResourceName TEXT NOT NULL,
-        ResourceDesc TEXT NOT NULL,
-        DtCreation TEXT NOT NULL,
-        AppID INTEGER NOT NULL,
-        FOREIGN KEY (AppID) REFERENCES Applications(Id)
-            ON DELETE CASCADE
-            ON UPDATE NO ACTION,
-        UNIQUE (AppID, ResourceName)
-        );
-        ";
+            @"
+                CREATE TABLE IF NOT EXISTS Channels (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT, 
+                    ResType TEXT NOT NULL,
+                    ResourceName TEXT NOT NULL,
+                    ResourceDesc TEXT NOT NULL,
+                    DtCreation TEXT NOT NULL,
+                    AppID INTEGER NOT NULL,
+                    FOREIGN KEY (AppID) REFERENCES Applications(Id)
+                        ON DELETE CASCADE
+                        ON UPDATE NO ACTION,
+                    UNIQUE (AppID, ResourceName)
+                );
+            ";
 
         command.ExecuteNonQuery();
     }
 
-    public List<Application> GetAllApplications()
+    private static string NowIso() => DateTime.Now.ToString("yyyy-MM-dd'T'HH:mm:ss");
+
+    private static async Task<string> GenerateUniqueNameAsync(
+        string prefix,
+        Func<string, Task<bool>> existsAsync)
     {
-
-        List<Application> applications = new();
-        using SqliteConnection connection = new SqliteConnection(connectionString);
-        connection.Open();
-
-        SqliteCommand command = connection.CreateCommand();
-
-        command.CommandText =
-        @"
-        SELECT * FROM Applications;
-        ";
-
-
-        var reader = command.ExecuteReader();
-
-        while (reader.Read())
+        var counter = 1;
+        while (await existsAsync($"{prefix}-{counter}"))
         {
-            applications.Add(new Application
-            {
-                ResType = reader.GetString(1),
-                ResourceName = reader.GetString(2),
-                ResourceDesc = reader.GetString(3),
-                DtCreation = reader.GetString(4)
-            });
+            counter++;
         }
-
-        return applications;
-
+        return $"{prefix}-{counter}";
     }
 
-    public Application? GetApplicationsByName(string resourceName)
+#region Applications
+
+    public async Task<bool> ApplicationExistsAsync(string resourceName)
     {
-        using SqliteConnection connection = new SqliteConnection(connectionString);
-        connection.Open();
+        await using var connection = await OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT 1 FROM Applications WHERE ResourceName = @resourceName LIMIT 1;";
+        command.Parameters.AddWithValue("@resourceName", resourceName);
+        return await command.ExecuteScalarAsync() is not null;
+    }
+    public async Task<List<Application>> GetAllApplicationsAsync()
+    {
+        var applications = new List<Application>();
+        await using var connection = await OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT Id, ResType, ResourceName, ResourceDesc, DtCreation
+            FROM Applications
+            ORDER BY Id;
+            """;
 
-        using SqliteCommand command = connection.CreateCommand();
+        await using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            applications.Add(MapApplication(reader));
+        }
+        return applications;
+    }
 
-        command.CommandText = @"
-        SELECT Id, ResType, ResourceName, ResourceDesc, DtCreation
-        FROM Applications
-        WHERE ResourceName = @resourceName;
-    ";
-
+    public async Task<Application?> GetApplicationByNameAsync(string resourceName)
+    {
+        await using var connection = await OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT Id, ResType, ResourceName, ResourceDesc, DtCreation
+            FROM Applications
+            WHERE ResourceName = @resourceName;
+            """;
         command.Parameters.AddWithValue("@resourceName", resourceName);
 
-        using SqliteDataReader reader = command.ExecuteReader();
-
-        if (!reader.Read())
-        {
-            return null;
-        }
-
-        return new Application
-        {   
-            id = reader.GetInt32(0),
-            ResType = reader.GetString(1),
-            ResourceName = reader.GetString(2),
-            ResourceDesc = reader.GetString(3),
-            DtCreation = reader.GetString(4)
-        };
+        await using var reader = await command.ExecuteReaderAsync();
+        return await reader.ReadAsync() ? MapApplication(reader) : null;
     }
 
-
-    public async Task<String> CreateApplication(Application application)
+    public async Task<Application> CreateApplicationAsync(string? requestedName, string resourceDesc)
     {
+        var name = string.IsNullOrWhiteSpace(requestedName) || await ApplicationExistsAsync(requestedName)
+            ? await GenerateUniqueNameAsync("app", ApplicationExistsAsync)
+            : requestedName;
 
-        using SqliteConnection connection = new SqliteConnection(connectionString);
-        connection.Open();
+        var app = new Application
+        {
+            ResType = "application",
+            ResourceName = name,
+            ResourceDesc = resourceDesc,
+            DtCreation = NowIso()
+        };
 
-        string sql =
-        $@"
-        INSERT INTO Applications ( ResType, ResourceName, ResourceDesc, DtCreation) 
-        VALUES  (  @resType, @resourceName, @resourceDes, @dtCreation);
-        ";
-
-        var command = new SqliteCommand(sql, connection);
-
-        command.Parameters.AddWithValue("@resType", application.ResType);
-        command.Parameters.AddWithValue("@resourceName", application.ResourceName);
-        command.Parameters.AddWithValue("@resourceDes", application.ResourceDesc);
-        command.Parameters.AddWithValue("@dtCreation", application.DtCreation);
+        await using var connection = await OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO Applications (ResType, ResourceName, ResourceDesc, DtCreation)
+            VALUES (@resType, @resourceName, @resourceDesc, @dtCreation);
+            """;
+        command.Parameters.AddWithValue("@resType", app.ResType);
+        command.Parameters.AddWithValue("@resourceName", app.ResourceName);
+        command.Parameters.AddWithValue("@resourceDesc", app.ResourceDesc);
+        command.Parameters.AddWithValue("@dtCreation", app.DtCreation);
 
         await command.ExecuteNonQueryAsync();
-
-        return application.ResourceName;
+        return app;
     }
 
-    public int UpdateApplication(string resourceName, Application application)
+    public async Task<Application?> UpdateApplicationAsync(string resourceName, string resourceDesc)
     {
-
-        using SqliteConnection connection = new SqliteConnection(connectionString);
-        connection.Open();
-
-        string sql =
-        $@"
-        UPDATE Applications 
-        SET ResType=@resType, ResourceName=@resourceName, ResourceDesc=@resourceDes, DtCreation=@dtCreation 
-        WHERE ResourceName = @resourceName;
-        ";
-
-        var command = new SqliteCommand(sql, connection);
-
-        command.Parameters.AddWithValue("@resType", application.ResType);
-        command.Parameters.AddWithValue("@resourceName", resourceName);
-        command.Parameters.AddWithValue("@resourceDes", application.ResourceDesc);
-        command.Parameters.AddWithValue("@dtCreation", application.DtCreation);
-
-        int linhasAfetadas = command.ExecuteNonQuery();
-
-
-        return (linhasAfetadas > 0) ? 1 : 0;
-    }
-
-    public int DeleteApplication(string resourceName)
-    {
-
-        using SqliteConnection connection = new SqliteConnection(connectionString);
-        connection.Open();
-
-        string sql =
-        $@"
-        DELETE FROM Applications
-        WHERE ResourceName = @resourceName;
-        ";
-
-        var command = new SqliteCommand(sql, connection);
-
+        await using var connection = await OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE Applications
+            SET ResourceDesc = @resourceDesc
+            WHERE ResourceName = @resourceName;
+            """;
+        command.Parameters.AddWithValue("@resourceDesc", resourceDesc);
         command.Parameters.AddWithValue("@resourceName", resourceName);
 
-        int linhasAfetadas = command.ExecuteNonQuery();
+        var rows = await command.ExecuteNonQueryAsync();
+        if (rows == 0) return null;
 
-
-        return (linhasAfetadas > 0) ? 1 : 0;
+        return await GetApplicationByNameAsync(resourceName);
     }
 
-    public List<Channel> GetAllChannels(string appName)
+    public async Task<bool> DeleteApplicationAsync(string resourceName)
     {
+        await using var connection = await OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM Applications WHERE ResourceName = @resourceName;";
+        command.Parameters.AddWithValue("@resourceName", resourceName);
 
-        List<Channel> Channels = new();
-        using SqliteConnection connection = new SqliteConnection(connectionString);
-        connection.Open();
-
-        SqliteCommand command = connection.CreateCommand();
-
-        command.CommandText =
-        @"
-        SELECT * FROM Channels
-        WHERE appID = $appID;
-        ";
-
-        Application? application = GetApplicationsByName(appName);
-
-        command.Parameters.AddWithValue("$appID", application!.id);
-
-        var reader = command.ExecuteReader();
-
-        while (reader.Read())
-        {
-            Channels.Add(
-                new Channel
-                {
-                    ResType = reader.GetString(1),
-                    ResourceName = reader.GetString(2),
-                    ResourceDesc = reader.GetString(3),
-                    DtCreation = reader.GetString(4)
-                }
-            );
-        }
-
-        return Channels;
-
+        return await command.ExecuteNonQueryAsync() > 0;
     }
 
-    public Channel? GetChannelByName(string appName, string resourceName)
+#endregion
+
+#region  Channel
+    public async Task<bool> ChannelExistsAsync(string appName, string channelName)
     {
-        using SqliteConnection connection = new SqliteConnection(connectionString);
-        connection.Open();
+        await using var connection = await OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT 1
+            FROM Channels c
+            INNER JOIN Applications a ON c.AppID = a.Id
+            WHERE a.ResourceName = @appName AND c.ResourceName = @channelName
+            LIMIT 1;
+            """;
+        command.Parameters.AddWithValue("@appName", appName);
+        command.Parameters.AddWithValue("@channelName", channelName);
+        return await command.ExecuteScalarAsync() is not null;
+    }
 
-        using SqliteCommand command = connection.CreateCommand();
+    public async Task<List<Channel>?> GetAllChannelsAsync(string appName)
+    {
+        var app = await GetApplicationByNameAsync(appName);
+        if (app is null) return null;
 
-        command.CommandText = @"
-        SELECT ResType, ResourceName, ResourceDesc, DtCreation
-        FROM Channels
-        WHERE appID = $appID AND ResourceName = $resourceName;
-    ";
+        var channels = new List<Channel>();
+        await using var connection = await OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT Id, ResType, ResourceName, ResourceDesc, DtCreation, AppID
+            FROM Channels
+            WHERE AppID = @appId
+            ORDER BY Id;
+            """;
+        command.Parameters.AddWithValue("@appId", app.Id);
 
-        Application? application = GetApplicationsByName(appName);
-
-        command.Parameters.AddWithValue("$appID", application!.id);
-        command.Parameters.AddWithValue("$resourceName", resourceName);
-
-        using SqliteDataReader reader = command.ExecuteReader();
-
-        if (!reader.Read())
+        await using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
         {
-            return null;
+            channels.Add(MapChannel(reader));
         }
+        return channels;
+    }
 
-        return new Channel
+    public async Task<Channel?> GetChannelByNameAsync(string appName, string channelName)
+    {
+        await using var connection = await OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT c.Id, c.ResType, c.ResourceName, c.ResourceDesc, c.DtCreation, c.AppID
+            FROM Channels c
+            INNER JOIN Applications a ON c.AppID = a.Id
+            WHERE a.ResourceName = @appName AND c.ResourceName = @channelName;
+            """;
+        command.Parameters.AddWithValue("@appName", appName);
+        command.Parameters.AddWithValue("@channelName", channelName);
+
+        await using var reader = await command.ExecuteReaderAsync();
+        return await reader.ReadAsync() ? MapChannel(reader) : null;
+    }
+
+    public async Task<Channel?> CreateChannelAsync(string appName, string? requestedName, string resourceDesc)
+    {
+        var app = await GetApplicationByNameAsync(appName);
+        if (app is null) return null;
+
+        var name = string.IsNullOrWhiteSpace(requestedName) || await ChannelExistsAsync(appName, requestedName)
+            ? await GenerateUniqueNameAsync("channel", candidate => ChannelExistsAsync(appName, candidate))
+            : requestedName;
+
+        var channel = new Channel
         {
-            ResType = reader.GetString(0),
-            ResourceName = reader.GetString(1),
-            ResourceDesc = reader.GetString(2),
-            DtCreation = reader.GetString(3)
+            ResType = "channel",
+            ResourceName = name,
+            ResourceDesc = resourceDesc,
+            DtCreation = NowIso(),
+            AppId = app.Id
         };
-    }
 
-
-    public async Task<string> CreateChannel(string appName, Channel channel)
-    {
-
-        using SqliteConnection connection = new SqliteConnection(connectionString);
-        connection.Open();
-
-        string sql =
-        $@"
-        INSERT INTO Channels ( ResourceName, ResType, ResourceDesc, DtCreation, AppID) 
-        VALUES  ( @resourceName, @resType, @resourceDes, @dtCreation, @appID);
-        ";
-
-        var command = new SqliteCommand(sql, connection);
-
+        await using var connection = await OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO Channels (ResType, ResourceName, ResourceDesc, DtCreation, AppID)
+            VALUES (@resType, @resourceName, @resourceDesc, @dtCreation, @appId);
+            """;
         command.Parameters.AddWithValue("@resType", channel.ResType);
         command.Parameters.AddWithValue("@resourceName", channel.ResourceName);
-        command.Parameters.AddWithValue("@resourceDes", channel.ResourceDesc);
+        command.Parameters.AddWithValue("@resourceDesc", channel.ResourceDesc);
         command.Parameters.AddWithValue("@dtCreation", channel.DtCreation);
-
-        Application? application = GetApplicationsByName(appName);
-
-        command.Parameters.AddWithValue("$appID", application!.id);
+        command.Parameters.AddWithValue("@appId", channel.AppId);
 
         await command.ExecuteNonQueryAsync();
-
-        return channel.ResourceName;
+        return channel;
     }
 
-    public int UpdateChannel(string appName, string resourceName, Channel Channel)
+    public async Task<Channel?> UpdateChannelAsync(string appName, string channelName, string resourceDesc)
     {
+        await using var connection = await OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE Channels
+            SET ResourceDesc = @resourceDesc
+            WHERE ResourceName = @channelName
+              AND AppID = (SELECT Id FROM Applications WHERE ResourceName = @appName);
+            """;
+        command.Parameters.AddWithValue("@resourceDesc", resourceDesc);
+        command.Parameters.AddWithValue("@channelName", channelName);
+        command.Parameters.AddWithValue("@appName", appName);
 
-        using SqliteConnection connection = new SqliteConnection(connectionString);
-        connection.Open();
+        var rows = await command.ExecuteNonQueryAsync();
+        if (rows == 0) return null;
 
-        string sql =
-        $@"
-        UPDATE Channels 
-        SET ResType=@resType, ResourceName=@resourceName, ResourceDesc=@resourceDes, DtCreation=@dtCreation 
-        WHERE appID = $appID AND ResourceName = @resourceName;
-        ";
-
-        var command = new SqliteCommand(sql, connection);
-
-        Application? application = GetApplicationsByName(appName);
-
-        command.Parameters.AddWithValue("$appID", application!.id);
-        command.Parameters.AddWithValue("@resourceName", resourceName);
-        command.Parameters.AddWithValue("@resType", Channel.ResType);
-        command.Parameters.AddWithValue("@resourceDes", Channel.ResourceDesc);
-        command.Parameters.AddWithValue("@dtCreation", Channel.DtCreation);
-
-        int linhasAfetadas = command.ExecuteNonQuery();
-
-
-        return (linhasAfetadas > 0) ? 1 : 0;
+        return await GetChannelByNameAsync(appName, channelName);
     }
 
-    public int DeleteChannel(string appName, string resourceName)
+    public async Task<bool> DeleteChannelAsync(string appName, string channelName)
     {
+        await using var connection = await OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            DELETE FROM Channels
+            WHERE ResourceName = @channelName
+              AND AppID = (SELECT Id FROM Applications WHERE ResourceName = @appName);
+            """;
+        command.Parameters.AddWithValue("@channelName", channelName);
+        command.Parameters.AddWithValue("@appName", appName);
 
-        using SqliteConnection connection = new SqliteConnection(connectionString);
-        connection.Open();
-
-        string sql =
-        $@"
-        DELETE FROM Channels
-        WHERE appID = $appID AND ResourceName = @resourceName;
-        ";
-
-        var command = new SqliteCommand(sql, connection);
-
-        Application? application = GetApplicationsByName(appName);
-
-        command.Parameters.AddWithValue("$appID", application!.id);
-        command.Parameters.AddWithValue("@resourceName", resourceName);
-
-        int linhasAfetadas = command.ExecuteNonQuery();
-
-        return (linhasAfetadas > 0) ? 1 : 0;
+        return await command.ExecuteNonQueryAsync() > 0;
     }
+
+#endregion
+
+    private static Application MapApplication(SqliteDataReader r) => new()
+    {
+        Id = r.GetInt32(0),
+        ResType = r.GetString(1),
+        ResourceName = r.GetString(2),
+        ResourceDesc = r.GetString(3),
+        DtCreation = r.GetString(4)
+    };
+
+    private static Channel MapChannel(SqliteDataReader r) => new()
+    {
+        Id = r.GetInt32(0),
+        ResType = r.GetString(1),
+        ResourceName = r.GetString(2),
+        ResourceDesc = r.GetString(3),
+        DtCreation = r.GetString(4),
+        AppId = r.GetInt32(5)
+    };
 }
