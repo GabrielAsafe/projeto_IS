@@ -45,7 +45,7 @@ public class SOLIDDatabase
         pragma.CommandText = "PRAGMA foreign_keys = ON;";
         pragma.ExecuteNonQuery();
 
-        SqliteCommand command = connection.CreateCommand();
+        using SqliteCommand command = connection.CreateCommand();
         command.CommandText =
             @"
                 CREATE TABLE IF NOT EXISTS Applications (

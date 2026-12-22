@@ -53,7 +53,7 @@ public class ChannelController : ControllerBase
         }
     }
     
-    /// <summary>Update a application resource.</summary>
+    /// <summary>Update a Channel resource.</summary>
     [HttpPut("{resourceName}")]
     [ProducesResponseType(typeof(Channel), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -73,7 +73,7 @@ public class ChannelController : ControllerBase
         return Ok(updated);
     }
 
-    /// <summary>Deletes a application resource.</summary>
+    /// <summary>Deletes a Channel resource.</summary>
     [HttpDelete("{resourceName}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
