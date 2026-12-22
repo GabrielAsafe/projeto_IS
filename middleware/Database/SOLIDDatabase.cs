@@ -322,6 +322,7 @@ public class SOLIDDatabase
 
 #endregion
 
+#region Maps
     private static Application MapApplication(SqliteDataReader r) => new()
     {
         Id = r.GetInt32(0),
@@ -340,4 +341,5 @@ public class SOLIDDatabase
         DtCreation = r.GetString(4),
         AppId = r.GetInt32(5)
     };
+#endregion
 }
