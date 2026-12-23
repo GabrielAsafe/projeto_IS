@@ -27,7 +27,7 @@ builder.Services.AddSwaggerGen(options =>
 
 var app = builder.Build();
 
-app.Services.GetRequiredService<SOLIDDatabase>().Initialize();
+await app.Services.GetRequiredService<SOLIDDatabase>().InitializeAsync();
 
 app.UseSwagger();
 app.UseSwaggerUI();

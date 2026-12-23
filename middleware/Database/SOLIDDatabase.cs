@@ -36,14 +36,9 @@ public class SOLIDDatabase
         return connection;
     }
 
-    public void Initialize()
+    public async Task InitializeAsync()
     {
-        using SqliteConnection connection = new SqliteConnection(_connectionString);
-        connection.Open();
-
-        using var pragma = connection.CreateCommand();
-        pragma.CommandText = "PRAGMA foreign_keys = ON;";
-        pragma.ExecuteNonQuery();
+        await using var connection = await OpenConnectionAsync();
 
         using SqliteCommand command = connection.CreateCommand();
         command.CommandText =
