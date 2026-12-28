@@ -16,8 +16,7 @@ public class Application
     [JsonPropertyName("resource-desc")]
     public string ResourceDesc { get; set; } = string.Empty;
   
-    [JsonIgnore]
     [JsonPropertyName("dt-creation")]
-    public string DtCreation { get; set; } = DateTime.Now.ToString("yyyy-MM-dd'T'HH:mm:ss");
+    public string DtCreation { get; set; } = string.Empty;
 
 }
