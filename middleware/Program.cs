@@ -1,11 +1,13 @@
 using System.Reflection;
 using DatabaseSOLID;
+using ApplicationSOLID.Services;
 using Microsoft.OpenApi;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
 builder.Services.AddSingleton<SOLIDDatabase>();
+builder.Services.AddSingleton<ISolidDiscoveryService, SolidDiscoveryService>();
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>

@@ -1,4 +1,6 @@
 using System.Text.Json.Serialization;
+using DataRecordSOLID;
+using SubscriptionSOLID;
 
 namespace ChannelSOLID;
 
@@ -23,5 +25,4 @@ public class Channel
 
     [JsonIgnore]
     public int AppId {get; set; }
-
 }
