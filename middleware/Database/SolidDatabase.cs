@@ -83,7 +83,8 @@ public class SOLIDDatabase
                     ChannelID INTEGER NOT NULL,
                     FOREIGN KEY (ChannelID) REFERENCES Channels(Id)
                         ON DELETE CASCADE
-                        ON UPDATE NO ACTION
+                        ON UPDATE NO ACTION,
+                    UNIQUE (ChannelID, ResourceName)
                 );
             ";
 
@@ -100,7 +101,8 @@ public class SOLIDDatabase
                     ChannelID INTEGER NOT NULL,
                     FOREIGN KEY (ChannelID) REFERENCES Channels(Id)
                         ON DELETE CASCADE
-                        ON UPDATE NO ACTION
+                        ON UPDATE NO ACTION,
+                    UNIQUE (ChannelID, ResourceName)
                 );
             ";
 
@@ -432,9 +434,13 @@ public class SOLIDDatabase
         var channel = await GetChannelByNameAsync(appName, channelName);
         if (channel is null) return null;
 
+        var name = string.IsNullOrWhiteSpace(requestedName) || await DataRecordExistsAsync(appName, channelName, requestedName)
+            ? await GenerateUniqueNameAsync("dr", candidate => DataRecordExistsAsync(appName, channelName, candidate))
+            : requestedName;
+
         var record = new DataRecord
         {
-            ResourceName = requestedName,
+            ResourceName = name,
             ContentType = contentType,
             Content = content,
             DtCreation = NowIso(),
@@ -619,10 +625,14 @@ public class SOLIDDatabase
         var channel = await GetChannelByNameAsync(appName, channelName);
         if (channel is null) return null;
 
+        var name = string.IsNullOrWhiteSpace(requestedName) || await SubscriptionExistsAsync(appName, channelName, requestedName)
+            ? await GenerateUniqueNameAsync("sub", candidate => SubscriptionExistsAsync(appName, channelName, candidate))
+            : requestedName;
+
         var subscription = new Subscription
         {
             ResType = "subscription",
-            ResourceName = requestedName,
+            ResourceName = name,
             EVT = evt,
             Endpoint = endpoint,
             DtCreation = NowIso(),
