@@ -1,3 +1,4 @@
+using ApplicationSOLID.Services;
 using DatabaseSOLID;
 using Microsoft.AspNetCore.Mvc;
 
@@ -9,10 +10,12 @@ namespace ChannelSOLID.Controllers;
 public class ChannelController : ControllerBase
 {
     private readonly SOLIDDatabase _database;
+    private readonly ISolidDiscoveryService _discovery;
 
-    public ChannelController(SOLIDDatabase database)
+    public ChannelController(SOLIDDatabase database, ISolidDiscoveryService discovery)
     {
         _database = database;
+        _discovery = discovery;
     }
 
     /// <summary>Gets a Channel.</summary>
@@ -25,10 +28,21 @@ public class ChannelController : ControllerBase
         if (channel is null)
             return NotFound(new { error = $"Channel '{name}' under application '{appName}' not found." });
 
+        if (Request.Headers.TryGetValue("solid-discovery", out var value))
+        {
+            if (Array.IndexOf(["application", "channel"], value.ToString()) != -1)
+            {
+                return Ok(new List<string>());
+            }
+
+            var discovery = await _discovery.GetDiscoveryAsync(value!, appName, name);
+            return Ok(discovery);
+        }
+
         return Ok(channel);
     }
 
-        /// <summary>Creates a new Channel resource. Auto-generates resource-name if empty or already taken.</summary>
+    /// <summary>Creates a new Channel resource. Auto-generates resource-name if empty or already taken.</summary>
     [HttpPost]
     [ProducesResponseType(typeof(Channel), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -51,7 +65,7 @@ public class ChannelController : ControllerBase
             return StatusCode(StatusCodes.Status500InternalServerError, new { error = "Failed to create channel." });
         }
     }
-    
+
     /// <summary>Update a Channel resource.</summary>
     [HttpPut("{resourceName}")]
     [ProducesResponseType(typeof(Channel), StatusCodes.Status200OK)]

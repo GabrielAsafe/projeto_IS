@@ -1,5 +1,6 @@
 using DatabaseSOLID;
 using Microsoft.AspNetCore.Mvc;
+using ApplicationSOLID.Services;
 
 namespace ApplicationSOLID.Controllers;
 
@@ -9,21 +10,29 @@ namespace ApplicationSOLID.Controllers;
 public class ApplicationController : ControllerBase
 {
     private readonly SOLIDDatabase _database;
+    private readonly ISolidDiscoveryService _discovery;
 
-    public ApplicationController(SOLIDDatabase database)
+    public ApplicationController(SOLIDDatabase database, ISolidDiscoveryService discovery)
     {
         _database = database;
+        _discovery = discovery;
     }
 
     /// <summary>Gets a application.</summary>
     [HttpGet("{name}")]
-    [ProducesResponseType(typeof(Application), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetByName([FromRoute] string name)
     {
         var application = await _database.GetApplicationByNameAsync(name);
         if (application is null)
             return NotFound(new { error = $"Application '{name}' not found." });
+
+        if (Request.Headers.TryGetValue("solid-discovery", out var value))
+        {
+            var discovery = await _discovery.GetDiscoveryAsync(value!, name);
+            return Ok(discovery);
+        }
 
         return Ok(application);
     }
