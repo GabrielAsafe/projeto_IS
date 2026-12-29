@@ -1518,31 +1518,24 @@
     ]
   },
   "packageFolders": {
-    "C:\\Users\\muska\\.nuget\\packages\\": {},
-    "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages": {}
+    "C:\\Users\\admin\\.nuget\\packages\\": {}
   },
   "project": {
     "version": "1.0.0",
     "restore": {
-      "projectUniqueName": "C:\\Users\\muska\\Desktop\\pt koulu\\SI\\projekti\\for mickey\\isGay\\Simulation\\MoistureSensor\\MoistureSensor.csproj",
+      "projectUniqueName": "C:\\Users\\admin\\Documents\\Escolinha\\IS\\projeto_IS\\Simulation\\MoistureSensor\\MoistureSensor.csproj",
       "projectName": "MoistureSensor",
-      "projectPath": "C:\\Users\\muska\\Desktop\\pt koulu\\SI\\projekti\\for mickey\\isGay\\Simulation\\MoistureSensor\\MoistureSensor.csproj",
-      "packagesPath": "C:\\Users\\muska\\.nuget\\packages\\",
-      "outputPath": "C:\\Users\\muska\\Desktop\\pt koulu\\SI\\projekti\\for mickey\\isGay\\Simulation\\MoistureSensor\\obj\\",
+      "projectPath": "C:\\Users\\admin\\Documents\\Escolinha\\IS\\projeto_IS\\Simulation\\MoistureSensor\\MoistureSensor.csproj",
+      "packagesPath": "C:\\Users\\admin\\.nuget\\packages\\",
+      "outputPath": "C:\\Users\\admin\\Documents\\Escolinha\\IS\\projeto_IS\\Simulation\\MoistureSensor\\obj\\",
       "projectStyle": "PackageReference",
-      "fallbackFolders": [
-        "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
-      ],
       "configFilePaths": [
-        "C:\\Users\\muska\\AppData\\Roaming\\NuGet\\NuGet.Config",
-        "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.FallbackLocation.config",
-        "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.Offline.config"
+        "C:\\Users\\admin\\AppData\\Roaming\\NuGet\\NuGet.Config"
       ],
       "originalTargetFrameworks": [
         "net10.0"
       ],
       "sources": {
-        "C:\\Program Files (x86)\\Microsoft SDKs\\NuGetPackages\\": {},
         "https://api.nuget.org/v3/index.json": {}
       },
       "frameworks": {
@@ -1590,7 +1583,7 @@
             "privateAssets": "all"
           }
         },
-        "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\10.0.404/PortableRuntimeIdentifierGraph.json",
+        "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\10.0.405/PortableRuntimeIdentifierGraph.json",
         "packagesToPrune": {
           "Microsoft.CSharp": "(,4.7.32767]",
           "Microsoft.VisualBasic": "(,10.4.32767]",

@@ -1,911 +1,767 @@
-
+using ApplicationSOLID;
+using ChannelSOLID;
+using DataRecordSOLID;
 using Microsoft.Data.Sqlite;
+using SubscriptionSOLID;
 
+namespace DatabaseSOLID;
 
-namespace middleware.Models;
-public class SolidDatabase
+public class SOLIDDatabase
 {
-    private readonly string connectionString;
 
-    public SolidDatabase(IWebHostEnvironment env)
+    private readonly string _connectionString;
+
+    public SOLIDDatabase(IConfiguration configuration)
     {
-        // 1. Localizar a base de dados
-        //env saca o path relativo ao projeto
-        string rootPath = Path.Combine(
-            env.ContentRootPath, "Data", "database.db"
-        );
-
-        string middlewarePath = Path.GetFullPath(
-            Path.Combine(
-                env.ContentRootPath, "..", "Data", "database.db"
-            )
-        );
-
-        //a db tem que estar em algum lado, e ele procura no dois
-        string dbPath = File.Exists(rootPath)
-            ? rootPath
-            : middlewarePath;
-
-        if (!File.Exists(dbPath))
-            throw new FileNotFoundException(
-                "SQLite database not found", dbPath
-            );
-
-        // 2. Configurar a connection string
-        connectionString = new SqliteConnectionStringBuilder
+        var configured = configuration.GetConnectionString("DefaultConnection") ?? "Data Source=SOLID.db";
+        _connectionString = ResolveConnectionString(configured);
+    }
+    private static string ResolveConnectionString(string cs)
+    {
+        var builder = new SqliteConnectionStringBuilder(cs);
+        if (!Path.IsPathRooted(builder.DataSource))
         {
-            DataSource = dbPath,
-            Mode = SqliteOpenMode.ReadWrite,
-            ForeignKeys = true
-        }.ToString();
+            builder.DataSource = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, builder.DataSource));
+        }
+        return builder.ToString();
     }
 
-    public List<Dictionary<string, object?>> GetInterestedSubscriptions(int channelId,int eventType)
+    private async Task<SqliteConnection> OpenConnectionAsync()
     {
-        var subscriptions = new List<Dictionary<string, object?>>();
+        var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync();
 
-        // 3. Abrir uma ligação apenas para esta operação
-        using var connection = new SqliteConnection(connectionString);
-        connection.Open();
+        await using var pragma = connection.CreateCommand();
+        pragma.CommandText = "PRAGMA foreign_keys = ON;";
+        await pragma.ExecuteNonQueryAsync();
 
-        // 4. Preparar a consulta
-        using var command = connection.CreateCommand();
+        return connection;
+    }
 
+    public async Task InitializeAsync()
+    {
+        await using var connection = await OpenConnectionAsync();
+
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText =
+            @"
+                CREATE TABLE IF NOT EXISTS Applications (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT, 
+                    ResType TEXT NOT NULL,
+                    ResourceName TEXT UNIQUE NOT NULL,
+                    ResourceDesc TEXT NOT NULL,
+                    DtCreation TEXT NOT NULL
+                );
+            ";
+
+        command.CommandText +=
+            @"
+                CREATE TABLE IF NOT EXISTS Channels (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT, 
+                    ResType TEXT NOT NULL,
+                    ResourceName TEXT NOT NULL,
+                    ResourceDesc TEXT NOT NULL,
+                    DtCreation TEXT NOT NULL,
+                    AppID INTEGER NOT NULL,
+                    FOREIGN KEY (AppID) REFERENCES Applications(Id)
+                        ON DELETE CASCADE
+                        ON UPDATE NO ACTION,
+                    UNIQUE (AppID, ResourceName)
+                );
+            ";
+
+        command.CommandText +=
+            @"
+                CREATE TABLE IF NOT EXISTS DataRecords (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ResType TEXT NOT NULL,
+                    ResourceName TEXT NOT NULL,
+                    ContentType TEXT NOT NULL,
+                    Content TEXT NOT NULL,
+                    DtCreation TEXT NOT NULL,
+                    DtExpiration TEXT NOT NULL,
+                    ChannelID INTEGER NOT NULL,
+                    FOREIGN KEY (ChannelID) REFERENCES Channels(Id)
+                        ON DELETE CASCADE
+                        ON UPDATE NO ACTION,
+                    UNIQUE (ChannelID, ResourceName)
+                );
+            ";
+
+        command.CommandText +=
+            @"
+                CREATE TABLE IF NOT EXISTS Subscriptions (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ResType TEXT NOT NULL,
+                    ResourceName TEXT NOT NULL,
+                    EVT INTEGER NOT NULL,
+                    Endpoint TEXT NOT NULL,
+                    DtCreation TEXT NOT NULL,
+                    DtExpiration TEXT NOT NULL,
+                    ChannelID INTEGER NOT NULL,
+                    FOREIGN KEY (ChannelID) REFERENCES Channels(Id)
+                        ON DELETE CASCADE
+                        ON UPDATE NO ACTION,
+                    UNIQUE (ChannelID, ResourceName)
+                );
+            ";
+
+        command.ExecuteNonQuery();
+    }
+
+    private static string NowIso() => DateTime.Now.ToString("yyyy-MM-dd'T'HH:mm:ss");
+
+    private static async Task<string> GenerateUniqueNameAsync(
+        string prefix,
+        Func<string, Task<bool>> existsAsync)
+    {
+        var counter = 1;
+        while (await existsAsync($"{prefix}-{counter}"))
+        {
+            counter++;
+        }
+        return $"{prefix}-{counter}";
+    }
+
+    #region Applications
+
+    public async Task<bool> ApplicationExistsAsync(string resourceName)
+    {
+        await using var connection = await OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT 1 FROM Applications WHERE ResourceName = @resourceName LIMIT 1;";
+        command.Parameters.AddWithValue("@resourceName", resourceName);
+        return await command.ExecuteScalarAsync() is not null;
+    }
+    public async Task<List<Application>> GetAllApplicationsAsync()
+    {
+        var applications = new List<Application>();
+        await using var connection = await OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT *
-            FROM subscriptions
-            WHERE channel_id = @ChannelId
-              AND evt = @EventType
-              AND (
-                expires_at IS NULL
-                OR trim(expires_at) = ''
-                OR datetime(expires_at) > datetime('now')
+            SELECT Id, ResType, ResourceName, ResourceDesc, DtCreation
+            FROM Applications
+            ORDER BY Id;
+            """;
+
+        await using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            applications.Add(MapApplication(reader));
+        }
+        return applications;
+    }
+
+    public async Task<Application?> GetApplicationByNameAsync(string resourceName)
+    {
+        await using var connection = await OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT Id, ResType, ResourceName, ResourceDesc, DtCreation
+            FROM Applications
+            WHERE ResourceName = @resourceName;
+            """;
+        command.Parameters.AddWithValue("@resourceName", resourceName);
+
+        await using var reader = await command.ExecuteReaderAsync();
+        return await reader.ReadAsync() ? MapApplication(reader) : null;
+    }
+
+    public async Task<Application> CreateApplicationAsync(string? requestedName, string resourceDesc)
+    {
+        var name = string.IsNullOrWhiteSpace(requestedName) || await ApplicationExistsAsync(requestedName)
+            ? await GenerateUniqueNameAsync("app", ApplicationExistsAsync)
+            : requestedName;
+
+        var app = new Application
+        {
+            ResType = "application",
+            ResourceName = name,
+            ResourceDesc = resourceDesc,
+            DtCreation = NowIso()
+        };
+
+        await using var connection = await OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO Applications (ResType, ResourceName, ResourceDesc, DtCreation)
+            VALUES (@resType, @resourceName, @resourceDesc, @dtCreation);
+            """;
+        command.Parameters.AddWithValue("@resType", app.ResType);
+        command.Parameters.AddWithValue("@resourceName", app.ResourceName);
+        command.Parameters.AddWithValue("@resourceDesc", app.ResourceDesc);
+        command.Parameters.AddWithValue("@dtCreation", app.DtCreation);
+
+        await command.ExecuteNonQueryAsync();
+        return app;
+    }
+
+    public async Task<Application?> UpdateApplicationAsync(string resourceName, string resourceDesc)
+    {
+        await using var connection = await OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE Applications
+            SET ResourceDesc = @resourceDesc
+            WHERE ResourceName = @resourceName;
+            """;
+        command.Parameters.AddWithValue("@resourceDesc", resourceDesc);
+        command.Parameters.AddWithValue("@resourceName", resourceName);
+
+        var rows = await command.ExecuteNonQueryAsync();
+        if (rows == 0) return null;
+
+        return await GetApplicationByNameAsync(resourceName);
+    }
+
+    public async Task<bool> DeleteApplicationAsync(string resourceName)
+    {
+        await using var connection = await OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM Applications WHERE ResourceName = @resourceName;";
+        command.Parameters.AddWithValue("@resourceName", resourceName);
+
+        return await command.ExecuteNonQueryAsync() > 0;
+    }
+
+    #endregion
+
+    #region  Channels
+    public async Task<bool> ChannelExistsAsync(string appName, string channelName)
+    {
+        await using var connection = await OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT 1
+            FROM Channels c
+            INNER JOIN Applications a ON c.AppID = a.Id
+            WHERE a.ResourceName = @appName AND c.ResourceName = @channelName
+            LIMIT 1;
+            """;
+        command.Parameters.AddWithValue("@appName", appName);
+        command.Parameters.AddWithValue("@channelName", channelName);
+        return await command.ExecuteScalarAsync() is not null;
+    }
+
+    public async Task<List<Channel>?> GetAllChannelsAsync(string appName)
+    {
+        var app = await GetApplicationByNameAsync(appName);
+        if (app is null) return null;
+
+        var channels = new List<Channel>();
+        await using var connection = await OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT Id, ResType, ResourceName, ResourceDesc, DtCreation, AppID
+            FROM Channels
+            WHERE AppID = @appId
+            ORDER BY Id;
+            """;
+        command.Parameters.AddWithValue("@appId", app.Id);
+
+        await using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            channels.Add(MapChannel(reader));
+        }
+        return channels;
+    }
+
+    public async Task<Channel?> GetChannelByNameAsync(string appName, string channelName)
+    {
+        await using var connection = await OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT c.Id, c.ResType, c.ResourceName, c.ResourceDesc, c.DtCreation, c.AppID
+            FROM Channels c
+            INNER JOIN Applications a ON c.AppID = a.Id
+            WHERE a.ResourceName = @appName AND c.ResourceName = @channelName;
+            """;
+        command.Parameters.AddWithValue("@appName", appName);
+        command.Parameters.AddWithValue("@channelName", channelName);
+
+        await using var reader = await command.ExecuteReaderAsync();
+        return await reader.ReadAsync() ? MapChannel(reader) : null;
+    }
+
+    public async Task<Channel?> CreateChannelAsync(string appName, string? requestedName, string resourceDesc)
+    {
+        var app = await GetApplicationByNameAsync(appName);
+        if (app is null) return null;
+
+        var name = string.IsNullOrWhiteSpace(requestedName) || await ChannelExistsAsync(appName, requestedName)
+            ? await GenerateUniqueNameAsync("channel", candidate => ChannelExistsAsync(appName, candidate))
+            : requestedName;
+
+        var channel = new Channel
+        {
+            ResType = "channel",
+            ResourceName = name,
+            ResourceDesc = resourceDesc,
+            DtCreation = NowIso(),
+            AppId = app.Id
+        };
+
+        await using var connection = await OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO Channels (ResType, ResourceName, ResourceDesc, DtCreation, AppID)
+            VALUES (@resType, @resourceName, @resourceDesc, @dtCreation, @appId);
+            """;
+        command.Parameters.AddWithValue("@resType", channel.ResType);
+        command.Parameters.AddWithValue("@resourceName", channel.ResourceName);
+        command.Parameters.AddWithValue("@resourceDesc", channel.ResourceDesc);
+        command.Parameters.AddWithValue("@dtCreation", channel.DtCreation);
+        command.Parameters.AddWithValue("@appId", channel.AppId);
+
+        await command.ExecuteNonQueryAsync();
+        return channel;
+    }
+
+    public async Task<Channel?> UpdateChannelAsync(string appName, string channelName, string resourceDesc)
+    {
+        await using var connection = await OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE Channels
+            SET ResourceDesc = @resourceDesc
+            WHERE ResourceName = @channelName
+              AND AppID = (SELECT Id FROM Applications WHERE ResourceName = @appName);
+            """;
+        command.Parameters.AddWithValue("@resourceDesc", resourceDesc);
+        command.Parameters.AddWithValue("@channelName", channelName);
+        command.Parameters.AddWithValue("@appName", appName);
+
+        var rows = await command.ExecuteNonQueryAsync();
+        if (rows == 0) return null;
+
+        return await GetChannelByNameAsync(appName, channelName);
+    }
+
+    public async Task<bool> DeleteChannelAsync(string appName, string channelName)
+    {
+        await using var connection = await OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            DELETE FROM Channels
+            WHERE ResourceName = @channelName
+              AND AppID = (SELECT Id FROM Applications WHERE ResourceName = @appName);
+            """;
+        command.Parameters.AddWithValue("@channelName", channelName);
+        command.Parameters.AddWithValue("@appName", appName);
+
+        return await command.ExecuteNonQueryAsync() > 0;
+    }
+
+    #endregion
+
+    #region Data Records
+
+    public async Task<bool> DataRecordExistsAsync(string appName, string channelName, string resourceName)
+    {
+        await using var connection = await OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT 1
+            FROM DataRecords dr
+            INNER JOIN Channels c ON dr.ChannelID = c.Id
+            INNER JOIN Applications a ON c.AppID = a.Id
+            WHERE a.ResourceName = @appName
+              AND c.ResourceName = @channelName
+              AND dr.ResourceName = @resourceName
+            LIMIT 1;
+            """;
+        command.Parameters.AddWithValue("@appName", appName);
+        command.Parameters.AddWithValue("@channelName", channelName);
+        command.Parameters.AddWithValue("@resourceName", resourceName);
+        return await command.ExecuteScalarAsync() is not null;
+    }
+
+    public async Task<List<DataRecord>?> GetAllDataRecordsAsync(string appName, string channelName)
+    {
+        var channel = await GetChannelByNameAsync(appName, channelName);
+        if (channel is null) return null;
+
+        var records = new List<DataRecord>();
+        await using var connection = await OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT Id, ResType, ResourceName, ContentType, Content, DtCreation, DtExpiration, ChannelID
+            FROM DataRecords
+            WHERE ChannelID = @channelId
+            ORDER BY Id;
+            """;
+        command.Parameters.AddWithValue("@channelId", channel.Id);
+
+        await using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            records.Add(MapDataRecord(reader));
+        }
+        return records;
+    }
+
+    public async Task<DataRecord?> GetDataRecordByNameAsync(string appName, string channelName, string resourceName)
+    {
+        await using var connection = await OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT dr.Id, dr.ResType, dr.ResourceName, dr.ContentType, dr.Content,
+                   dr.DtCreation, dr.DtExpiration, dr.ChannelID
+            FROM DataRecords dr
+            INNER JOIN Channels c ON dr.ChannelID = c.Id
+            INNER JOIN Applications a ON c.AppID = a.Id
+            WHERE a.ResourceName = @appName
+              AND c.ResourceName = @channelName
+              AND dr.ResourceName = @resourceName;
+            """;
+        command.Parameters.AddWithValue("@appName", appName);
+        command.Parameters.AddWithValue("@channelName", channelName);
+        command.Parameters.AddWithValue("@resourceName", resourceName);
+
+        await using var reader = await command.ExecuteReaderAsync();
+        return await reader.ReadAsync() ? MapDataRecord(reader) : null;
+    }
+
+    public async Task<DataRecord?> CreateDataRecordAsync(
+        string appName,
+        string channelName,
+        string requestedName,
+        string contentType,
+        string content,
+        string dtExpiration)
+    {
+        var channel = await GetChannelByNameAsync(appName, channelName);
+        if (channel is null) return null;
+
+        var record = new DataRecord
+        {
+            ResourceName = requestedName,
+            ContentType = contentType,
+            Content = content,
+            DtCreation = NowIso(),
+            DtExpiration = dtExpiration ?? string.Empty,
+            ChannelId = channel.Id
+        };
+
+        await using var connection = await OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO DataRecords
+                (ResType, ResourceName, ContentType, Content, DtCreation, DtExpiration, ChannelID)
+            VALUES
+                (@resType, @resourceName, @contentType, @content, @dtCreation, @dtExpiration, @channelId);
+            """;
+        command.Parameters.AddWithValue("@resType", record.ResType);
+        command.Parameters.AddWithValue("@resourceName", record.ResourceName);
+        command.Parameters.AddWithValue("@contentType", record.ContentType);
+        command.Parameters.AddWithValue("@content", record.Content);
+        command.Parameters.AddWithValue("@dtCreation", record.DtCreation);
+        command.Parameters.AddWithValue("@dtExpiration", record.DtExpiration);
+        command.Parameters.AddWithValue("@channelId", record.ChannelId);
+
+        await command.ExecuteNonQueryAsync();
+        return record;
+    }
+
+    public async Task<bool> DeleteDataRecordAsync(string appName, string channelName, string resourceName)
+    {
+        await using var connection = await OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            DELETE FROM DataRecords
+            WHERE ResourceName = @resourceName
+              AND ChannelID = (
+                  SELECT c.Id
+                  FROM Channels c
+                  INNER JOIN Applications a ON c.AppID = a.Id
+                  WHERE a.ResourceName = @appName
+                    AND c.ResourceName = @channelName
               );
             """;
+        command.Parameters.AddWithValue("@appName", appName);
+        command.Parameters.AddWithValue("@channelName", channelName);
+        command.Parameters.AddWithValue("@resourceName", resourceName);
 
-        // 5. Adicionar os parâmetros
-        command.Parameters.AddWithValue("@ChannelId", channelId);
-        command.Parameters.AddWithValue("@EventType", eventType);
-
-        // 6. Executar a consulta
-        using var reader = command.ExecuteReader();
-
-        // 7. Percorrer as subscriptions encontradas
-        while (reader.Read())
-        {
-            var subscription = new Dictionary<string, object?>();
-
-            for (int i = 0; i < reader.FieldCount; i++)
-            {
-                subscription[reader.GetName(i)] =
-                    reader.IsDBNull(i) ? null : reader.GetValue(i);
-            }
-
-            subscriptions.Add(subscription);
-        }
-
-        // 8. Devolver as subscriptions encontradas
-        return subscriptions;
+        return await command.ExecuteNonQueryAsync() > 0;
     }
 
-    public int DeleteExpiredSubscriptions()
+    public List<(DataRecord record, string path)> GetExpiredDataRecords()
     {
-        using var connection = new SqliteConnection(connectionString);
+        using var connection = new SqliteConnection(_connectionString);
         connection.Open();
-
         using var command = connection.CreateCommand();
-
         command.CommandText = """
-            DELETE FROM subscriptions
-            WHERE expires_at IS NOT NULL
-            AND datetime(expires_at) <= datetime('now');
+            SELECT dr.Id, dr.ResType, dr.ResourceName, dr.ContentType, dr.Content,
+                   dr.DtCreation, dr.DtExpiration, dr.ChannelID,
+                   a.ResourceName, c.ResourceName
+            FROM DataRecords dr
+            INNER JOIN Channels c ON dr.ChannelID = c.Id
+            INNER JOIN Applications a ON c.AppID = a.Id
+            WHERE dr.DtExpiration != ''
+              AND dr.DtExpiration <= @now;
             """;
+        command.Parameters.AddWithValue("@now", NowIso());
 
-        return command.ExecuteNonQuery();
-    }
-    public List<(DataRecord Record, string Path)> GetExpiredDataRecords()
-    {
-        var result = new List<(DataRecord Record, string Path)>();
-
-        using var connection = new SqliteConnection(connectionString);
-        connection.Open();
-
-        using var command = connection.CreateCommand();
-
-        command.CommandText = """
-            SELECT
-                dr.id,
-                dr.channel_id,
-                dr.resource_name,
-                dr.content_type,
-                dr.content,
-                dr.created_at,
-                dr.expires_at,
-                a.resource_name,
-                c.resource_name
-            FROM data_records dr
-            JOIN channels c ON dr.channel_id = c.id
-            JOIN applications a ON c.application_id = a.id
-            WHERE dr.expires_at IS NOT NULL
-            AND datetime(dr.expires_at) <= datetime('now');
-            """;
-
+        var records = new List<(DataRecord record, string path)>();
         using var reader = command.ExecuteReader();
-
         while (reader.Read())
         {
             var record = new DataRecord
             {
                 Id = reader.GetInt32(0),
-                ChannelId = reader.GetInt32(1),
+                ResType = reader.GetString(1),
                 ResourceName = reader.GetString(2),
                 ContentType = reader.GetString(3),
                 Content = reader.GetString(4),
                 DtCreation = reader.GetString(5),
-                DtExpiration = reader.IsDBNull(6)
-                    ? ""
-                    : reader.GetString(6)
+                DtExpiration = reader.GetString(6),
+                ChannelId = reader.GetInt32(7)
             };
-
-            string appName = Uri.EscapeDataString(reader.GetString(7));
-            string channelName = Uri.EscapeDataString(reader.GetString(8));
-            string recordName = Uri.EscapeDataString(record.ResourceName);
-
-            string path =
-                $"/api/solid/{appName}/{channelName}/{recordName}";
-
-            result.Add((record, path));
+            var path = $"/api/solid/{reader.GetString(8)}/{reader.GetString(9)}/{record.ResourceName}";
+            records.Add((record, path));
         }
-
-        return result;
+        return records;
     }
 
     public bool DeleteExpiredDataRecord(int id)
-{
-    using var connection = new SqliteConnection(connectionString);
-    connection.Open();
-
-    using var command = connection.CreateCommand();
-
-    command.CommandText = """
-        DELETE FROM data_records
-        WHERE id = @Id
-          AND expires_at IS NOT NULL
-          AND datetime(expires_at) <= datetime('now');
-        """;
-
-    command.Parameters.AddWithValue("@Id", id);
-
-    return command.ExecuteNonQuery() == 1;
-}
-//-------------------------------------------- application
-    public Application? GetApplication(string appName)
     {
-        using var connection = new SqliteConnection(connectionString);
+        using var connection = new SqliteConnection(_connectionString);
         connection.Open();
-
         using var command = connection.CreateCommand();
-
-        command.CommandText = """
-            SELECT id, resource_name, resource_desc, created_at
-            FROM applications
-            WHERE resource_name = @AppName
-            """;
-
-        command.Parameters.AddWithValue("@AppName", appName);
-
-        using var reader = command.ExecuteReader();
-
-        if (!reader.Read())
-            return null;
-
-        return new Application
-        {
-            Id = reader.GetInt32(0),
-            ResourceName = reader.GetString(1),
-            ResourceDesc = reader.GetString(2),
-            DtCreation = reader.GetString(3)
-        };
+        command.CommandText = "DELETE FROM DataRecords WHERE Id = @id;";
+        command.Parameters.AddWithValue("@id", id);
+        return command.ExecuteNonQuery() > 0;
     }
 
-    public int InsertApplication(string resourceName, string resourceDesc)
+    #endregion
+
+    #region Subscriptions
+
+    public async Task<bool> SubscriptionExistsAsync(string appName, string channelName, string resourceName)
     {
-        using var connection = new SqliteConnection(connectionString);
-        connection.Open();
-
-        using var command = connection.CreateCommand();
-
+        await using var connection = await OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
         command.CommandText = """
-            INSERT INTO applications (
-                resource_name,
-                resource_desc,
-                created_at
-            )
-            VALUES (
-                @ResourceName,
-                @ResourceDesc,
-                @CreatedAt
-            );
-
-            SELECT last_insert_rowid();
+            SELECT 1
+            FROM Subscriptions s
+            INNER JOIN Channels c ON s.ChannelID = c.Id
+            INNER JOIN Applications a ON c.AppID = a.Id
+            WHERE a.ResourceName = @appName
+              AND c.ResourceName = @channelName
+              AND s.ResourceName = @resourceName
+            LIMIT 1;
             """;
-
-        command.Parameters.AddWithValue("@ResourceName", resourceName);
-        command.Parameters.AddWithValue("@ResourceDesc", resourceDesc);
-        command.Parameters.AddWithValue(
-            "@CreatedAt",
-            DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss'Z'") //formato ISO 8601
-        );
-
-        return Convert.ToInt32(command.ExecuteScalar());
+        command.Parameters.AddWithValue("@appName", appName);
+        command.Parameters.AddWithValue("@channelName", channelName);
+        command.Parameters.AddWithValue("@resourceName", resourceName);
+        return await command.ExecuteScalarAsync() is not null;
     }
 
-
-    public List<Channel> GetChannels(string appName)
+    public async Task<List<Subscription>?> GetAllSubscriptionsAsync(string appName, string channelName)
     {
-        var result = new List<Channel>();
+        var channel = await GetChannelByNameAsync(appName, channelName);
+        if (channel is null) return null;
 
-        using var connection = new SqliteConnection(connectionString);
-        connection.Open();
-
-        using var command = connection.CreateCommand();
-
+        var subscriptions = new List<Subscription>();
+        await using var connection = await OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT
-                c.id,
-                c.application_id,
-                c.resource_name,
-                c.resource_desc,
-                c.created_at
-            FROM channels c
-            JOIN applications a ON c.application_id = a.id
-            WHERE a.resource_name = @AppName
+            SELECT Id, ResType, ResourceName, EVT, Endpoint, DtCreation, DtExpiration, ChannelID
+            FROM Subscriptions
+            WHERE ChannelID = @channelId
+            ORDER BY Id;
             """;
+        command.Parameters.AddWithValue("@channelId", channel.Id);
 
-        command.Parameters.AddWithValue("@AppName", appName);
-
-        using var reader = command.ExecuteReader();
-
-        while (reader.Read())
+        await using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
         {
-            var channel = new Channel
-            {
-                Id = reader.GetInt32(0),
-                ApplicationId = reader.GetInt32(1),
-                ResourceName = reader.GetString(2),
-                ResourceDesc = reader.GetString(3),
-                DtCreation = reader.GetString(4)
-            };
-
-            result.Add(channel);
+            subscriptions.Add(MapSubscription(reader));
         }
-
-        return result;
+        return subscriptions;
     }
 
-
-    public Channel? GetChannel(string appName, string channelName)
-    {
-        using var connection = new SqliteConnection(connectionString);
-        connection.Open();
-
-        using var command = connection.CreateCommand();
-
-        command.CommandText = """
-            SELECT
-                c.id,
-                c.application_id,
-                c.resource_name,
-                c.resource_desc,
-                c.created_at
-            FROM channels c
-            JOIN applications a ON c.application_id = a.id
-            WHERE a.resource_name = @AppName
-            AND c.resource_name = @ChannelName
-            """;
-
-        command.Parameters.AddWithValue("@AppName", appName);
-        command.Parameters.AddWithValue("@ChannelName", channelName);
-
-        using var reader = command.ExecuteReader();
-
-        if (!reader.Read())
-            return null;
-
-        return new Channel
-        {
-            Id = reader.GetInt32(0),
-            ApplicationId = reader.GetInt32(1),
-            ResourceName = reader.GetString(2),
-            ResourceDesc = reader.GetString(3),
-            DtCreation = reader.GetString(4)
-        };
-    }
-
-    public bool UpdateApplication(string appName,string resourceName,string resourceDesc){
-        using var connection = new SqliteConnection(connectionString);
-        connection.Open();
-
-        using var command = connection.CreateCommand();
-
-        command.CommandText = """
-            UPDATE applications
-            SET resource_name = @ResourceName,
-                resource_desc = @ResourceDesc
-            WHERE resource_name = @AppName
-            """;
-
-        command.Parameters.AddWithValue("@AppName", appName);
-        command.Parameters.AddWithValue("@ResourceName", resourceName);
-        command.Parameters.AddWithValue("@ResourceDesc", resourceDesc);
-
-        return command.ExecuteNonQuery() > 0;
-    }
-
-//------------------------------------channels
-
-    public int? InsertChannel(string appName,string resourceName,string resourceDesc){
-        using var connection = new SqliteConnection(connectionString);
-        connection.Open();
-
-        using var command = connection.CreateCommand();
-
-        command.CommandText = """
-            INSERT INTO channels (
-                application_id,
-                resource_name,
-                resource_desc,
-                created_at
-            )
-            SELECT
-                id,
-                @ResourceName,
-                @ResourceDesc,
-                datetime('now')
-            FROM applications
-            WHERE resource_name = @AppName
-            RETURNING id;
-            """;
-
-        command.Parameters.AddWithValue("@AppName", appName);
-        command.Parameters.AddWithValue("@ResourceName", resourceName);
-        command.Parameters.AddWithValue("@ResourceDesc", resourceDesc);
-
-        var id = command.ExecuteScalar();
-
-        return id == null ? null : Convert.ToInt32(id);
-    }
-
-   public bool UpdateChannel(string appName,string channelName,string resourceName,string resourceDesc){
-        using var connection = new SqliteConnection(connectionString);
-        connection.Open();
-
-        using var command = connection.CreateCommand();
-
-        command.CommandText = """
-            UPDATE channels
-            SET resource_name = @ResourceName,
-                resource_desc = @ResourceDesc
-            WHERE resource_name = @ChannelName
-            AND application_id = (
-                SELECT id
-                FROM applications
-                WHERE resource_name = @AppName
-            )
-            """;
-
-        command.Parameters.AddWithValue("@AppName", appName);
-        command.Parameters.AddWithValue("@ChannelName", channelName);
-        command.Parameters.AddWithValue("@ResourceName", resourceName);
-        command.Parameters.AddWithValue("@ResourceDesc", resourceDesc);
-
-        return command.ExecuteNonQuery() > 0;
-    }
-
-
-    public bool DeleteApplication(string appName)
-    {
-        using var connection = new SqliteConnection(connectionString);
-        connection.Open();
-
-        using var command = connection.CreateCommand();
-
-        command.CommandText = """
-            DELETE FROM applications
-            WHERE resource_name = @AppName
-            """;
-
-        command.Parameters.AddWithValue("@AppName", appName);
-
-        return command.ExecuteNonQuery() > 0;
-    }
-
-    public bool DeleteChannel(string appName, string channelName)
-    {
-        using var connection = new SqliteConnection(connectionString);
-        connection.Open();
-
-        using var command = connection.CreateCommand();
-
-        command.CommandText = """
-            DELETE FROM channels
-            WHERE resource_name = @ChannelName
-            AND application_id = (
-                SELECT id
-                FROM applications
-                WHERE resource_name = @AppName
-            )
-            """;
-
-        command.Parameters.AddWithValue("@AppName", appName);
-        command.Parameters.AddWithValue("@ChannelName", channelName);
-
-        return command.ExecuteNonQuery() > 0;
-    }
-
-
-
-//---------------------------subscriptions
-
-    public Subscription? GetSubscription(string appName,string channelName,string subName){
-        using var connection = new SqliteConnection(connectionString);
-        connection.Open();
-
-        using var command = connection.CreateCommand();
-
-        command.CommandText = """
-            SELECT
-                sb.id,
-                sb.channel_id,
-                sb.resource_name,
-                sb.evt,
-                sb.endpoint,
-                sb.created_at,
-                sb.expires_at
-            FROM subscriptions sb
-            JOIN channels ch
-                ON sb.channel_id = ch.id
-            JOIN applications ap
-                ON ch.application_id = ap.id
-            WHERE ap.resource_name = @AppName
-            AND ch.resource_name = @ChannelName
-            AND sb.resource_name = @SubName
-            LIMIT 1;
-            """;
-
-        command.Parameters.AddWithValue("@AppName", appName);
-        command.Parameters.AddWithValue("@ChannelName", channelName);
-        command.Parameters.AddWithValue("@SubName", subName);
-
-        using var reader = command.ExecuteReader();
-
-        if (!reader.Read())
-            return null;
-
-        return new Subscription
-        {
-            Id = reader.GetInt32(0),
-            ChannelId = reader.GetInt32(1),
-            ResourceName = reader.GetString(2),
-            Evt = reader.GetInt32(3),
-            Endpoint = reader.GetString(4),
-            DtCreation = reader.GetString(5),
-            DtExpiration = reader.IsDBNull(6)
-                ? ""
-                : reader.GetString(6)
-        };
-    }
-
-    public bool DeleteSubscription(string appName,string channelName,string subName){
-        using var connection = new SqliteConnection(connectionString);
-        connection.Open();
-
-        using var command = connection.CreateCommand();
-
-        command.CommandText = """
-            DELETE FROM subscriptions
-            WHERE resource_name = @SubName
-            AND channel_id IN (
-                SELECT ch.id
-                FROM channels ch
-                JOIN applications ap
-                    ON ch.application_id = ap.id
-                WHERE ap.resource_name = @AppName
-                    AND ch.resource_name = @ChannelName
-            );
-            """;
-
-        command.Parameters.AddWithValue("@AppName", appName);
-        command.Parameters.AddWithValue("@ChannelName", channelName);
-        command.Parameters.AddWithValue("@SubName", subName);
-
-        return command.ExecuteNonQuery() > 0;
-    }
-
-//---------------------------datarecords
-
-    public DataRecord? GetDataRecord(string appName,string channelName,string recordName){
-        using var connection = new SqliteConnection(connectionString);
-        connection.Open();
-
-        using var command = connection.CreateCommand();
-
-        command.CommandText = """
-            SELECT
-                dr.id,
-                dr.channel_id,
-                dr.resource_name,
-                dr.content_type,
-                dr.content,
-                dr.created_at,
-                dr.expires_at
-            FROM data_records dr
-            JOIN channels ch
-                ON dr.channel_id = ch.id
-            JOIN applications ap
-                ON ch.application_id = ap.id
-            WHERE ap.resource_name = @AppName
-            AND ch.resource_name = @ChannelName
-            AND dr.resource_name = @RecordName
-            LIMIT 1;
-            """;
-
-        command.Parameters.AddWithValue("@AppName", appName);
-        command.Parameters.AddWithValue("@ChannelName", channelName);
-        command.Parameters.AddWithValue("@RecordName", recordName);
-
-        using var reader = command.ExecuteReader();
-
-        if (!reader.Read())
-            return null;
-
-        return new DataRecord
-        {
-            Id = reader.GetInt32(0),
-            ChannelId = reader.GetInt32(1),
-            ResourceName = reader.GetString(2),
-            ContentType = reader.GetString(3),
-            Content = reader.GetString(4),
-            DtCreation = reader.GetString(5),
-            DtExpiration = reader.IsDBNull(6)
-                ? ""
-                : reader.GetString(6)
-        };
-    }
-
-    public Subscription? InsertSubscription(
+    public async Task<Subscription?> GetSubscriptionByNameAsync(
         string appName,
         string channelName,
-        string resourceName,
+        string resourceName)
+    {
+        await using var connection = await OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT s.Id, s.ResType, s.ResourceName, s.EVT, s.Endpoint,
+                   s.DtCreation, s.DtExpiration, s.ChannelID
+            FROM Subscriptions s
+            INNER JOIN Channels c ON s.ChannelID = c.Id
+            INNER JOIN Applications a ON c.AppID = a.Id
+            WHERE a.ResourceName = @appName
+              AND c.ResourceName = @channelName
+              AND s.ResourceName = @resourceName;
+            """;
+        command.Parameters.AddWithValue("@appName", appName);
+        command.Parameters.AddWithValue("@channelName", channelName);
+        command.Parameters.AddWithValue("@resourceName", resourceName);
+
+        await using var reader = await command.ExecuteReaderAsync();
+        return await reader.ReadAsync() ? MapSubscription(reader) : null;
+    }
+
+    public async Task<Subscription?> CreateSubscriptionAsync(
+        string appName,
+        string channelName,
+        string requestedName,
         int evt,
         string endpoint,
-        string? expiration)
+        string dtExpiration)
     {
-        using var connection = new SqliteConnection(connectionString);
-        connection.Open();
+        var channel = await GetChannelByNameAsync(appName, channelName);
+        if (channel is null) return null;
 
-        using var command = connection.CreateCommand();
-
-        command.CommandText = """
-            INSERT INTO subscriptions (
-                channel_id,
-                resource_name,
-                evt,
-                endpoint,
-                created_at,
-                expires_at
-            )
-            SELECT
-                ch.id,
-                @ResourceName,
-                @Evt,
-                @Endpoint,
-                @CreatedAt,
-                @ExpiresAt
-            FROM channels ch
-            JOIN applications ap
-                ON ch.application_id = ap.id
-            WHERE ap.resource_name = @AppName
-            AND ch.resource_name = @ChannelName
-            RETURNING
-                id,
-                channel_id,
-                resource_name,
-                evt,
-                endpoint,
-                created_at,
-                expires_at;
-            """;
-
-        command.Parameters.AddWithValue("@AppName", appName);
-        command.Parameters.AddWithValue("@ChannelName", channelName);
-        command.Parameters.AddWithValue("@ResourceName", resourceName);
-        command.Parameters.AddWithValue("@Evt", evt);
-        command.Parameters.AddWithValue("@Endpoint", endpoint);
-
-        command.Parameters.AddWithValue(
-            "@CreatedAt",
-            DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss'Z'")
-        );
-
-        command.Parameters.AddWithValue(
-            "@ExpiresAt",
-            (object?)expiration ?? DBNull.Value
-        );
-
-        using var reader = command.ExecuteReader();
-
-        if (!reader.Read())
-            return null;
-
-        return new Subscription
+        var subscription = new Subscription
         {
-            Id = reader.GetInt32(0),
-            ChannelId = reader.GetInt32(1),
-            ResourceName = reader.GetString(2),
-            Evt = reader.GetInt32(3),
-            Endpoint = reader.GetString(4),
-            DtCreation = reader.GetString(5),
-            DtExpiration = reader.IsDBNull(6)
-                ? ""
-                : reader.GetString(6)
+            ResType = "subscription",
+            ResourceName = requestedName,
+            EVT = evt,
+            Endpoint = endpoint,
+            DtCreation = NowIso(),
+            DtExpiration = dtExpiration ?? string.Empty,
+            ChannelId = channel.Id
         };
+
+        await using var connection = await OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO Subscriptions
+                (ResType, ResourceName, EVT, Endpoint, DtCreation, DtExpiration, ChannelID)
+            VALUES
+                (@resType, @resourceName, @evt, @endpoint, @dtCreation, @dtExpiration, @channelId);
+            """;
+        command.Parameters.AddWithValue("@resType", subscription.ResType);
+        command.Parameters.AddWithValue("@resourceName", subscription.ResourceName);
+        command.Parameters.AddWithValue("@evt", subscription.EVT);
+        command.Parameters.AddWithValue("@endpoint", subscription.Endpoint);
+        command.Parameters.AddWithValue("@dtCreation", subscription.DtCreation);
+        command.Parameters.AddWithValue("@dtExpiration", subscription.DtExpiration);
+        command.Parameters.AddWithValue("@channelId", subscription.ChannelId);
+
+        await command.ExecuteNonQueryAsync();
+        return subscription;
     }
 
-
-    public DataRecord? InsertDataRecord(
+    public async Task<bool> DeleteSubscriptionAsync(
         string appName,
         string channelName,
-        string resourceName,
-        string contentType,
-        string content,
-        string? expiration)
+        string resourceName)
     {
-        using var connection = new SqliteConnection(connectionString);
-        connection.Open();
-
-        using var command = connection.CreateCommand();
-
+        await using var connection = await OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
         command.CommandText = """
-            INSERT INTO data_records (
-                channel_id,
-                resource_name,
-                content_type,
-                content,
-                created_at,
-                expires_at
-            )
-            SELECT
-                ch.id,
-                @ResourceName,
-                @ContentType,
-                @Content,
-                @CreatedAt,
-                @ExpiresAt
-            FROM channels ch
-            JOIN applications ap
-                ON ch.application_id = ap.id
-            WHERE ap.resource_name = @AppName
-            AND ch.resource_name = @ChannelName
-
-            RETURNING
-                id,
-                channel_id,
-                resource_name,
-                content_type,
-                content,
-                created_at,
-                expires_at;
+            DELETE FROM Subscriptions
+            WHERE ResourceName = @resourceName
+              AND ChannelID = (
+                  SELECT c.Id
+                  FROM Channels c
+                  INNER JOIN Applications a ON c.AppID = a.Id
+                  WHERE a.ResourceName = @appName
+                    AND c.ResourceName = @channelName
+              );
             """;
+        command.Parameters.AddWithValue("@appName", appName);
+        command.Parameters.AddWithValue("@channelName", channelName);
+        command.Parameters.AddWithValue("@resourceName", resourceName);
 
-        command.Parameters.AddWithValue("@AppName", appName);
-        command.Parameters.AddWithValue("@ChannelName", channelName);
-        command.Parameters.AddWithValue("@ResourceName", resourceName);
-        command.Parameters.AddWithValue("@ContentType", contentType);
-        command.Parameters.AddWithValue("@Content", content);
-
-        command.Parameters.AddWithValue(
-            "@CreatedAt",
-            DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss'Z'")
-        );
-
-        command.Parameters.AddWithValue(
-            "@ExpiresAt",
-            (object?)expiration ?? DBNull.Value
-        );
-
-        using var reader = command.ExecuteReader();
-
-        if (!reader.Read())
-            return null;
-
-        return new DataRecord
-        {
-            Id = reader.GetInt32(0),
-            ChannelId = reader.GetInt32(1),
-            ResourceName = reader.GetString(2),
-            ContentType = reader.GetString(3),
-            Content = reader.GetString(4),
-            DtCreation = reader.GetString(5),
-            DtExpiration = reader.IsDBNull(6)
-                ? ""
-                : reader.GetString(6)
-        };
+        return await command.ExecuteNonQueryAsync() > 0;
     }
 
-    public bool DeleteDataRecord(string appName,string channelName,string recordName)
+    public List<Dictionary<string, object?>> GetInterestedSubscriptions(
+        int channelId,
+        int eventType)
     {
-        using var connection = new SqliteConnection(connectionString);
+        using var connection = new SqliteConnection(_connectionString);
         connection.Open();
-
         using var command = connection.CreateCommand();
-
         command.CommandText = """
-            DELETE FROM data_records
-            WHERE resource_name = @RecordName
-            AND channel_id IN (
-                SELECT ch.id
-                FROM channels ch
-                JOIN applications ap
-                    ON ch.application_id = ap.id
-                WHERE ap.resource_name = @AppName
-                    AND ch.resource_name = @ChannelName
-            );
+            SELECT Endpoint
+            FROM Subscriptions
+            WHERE ChannelID = @channelId
+              AND EVT = @eventType
+              AND (DtExpiration = '' OR DtExpiration > @now);
             """;
+        command.Parameters.AddWithValue("@channelId", channelId);
+        command.Parameters.AddWithValue("@eventType", eventType);
+        command.Parameters.AddWithValue("@now", NowIso());
 
-        command.Parameters.AddWithValue("@AppName", appName);
-        command.Parameters.AddWithValue("@ChannelName", channelName);
-        command.Parameters.AddWithValue("@RecordName", recordName);
-
-        return command.ExecuteNonQuery() > 0;
-    }
-
-
-
-
-    public List<string> DiscoverDataRecords(
-        string appName,
-        string channelName)
-    {
-        var paths = new List<string>();
-
-        using var connection = new SqliteConnection(connectionString);
-        connection.Open();
-
-        using var command = connection.CreateCommand();
-
-        command.CommandText = """
-            SELECT dr.resource_name
-            FROM data_records dr
-            JOIN channels ch ON dr.channel_id = ch.id
-            JOIN applications ap ON ch.application_id = ap.id
-            WHERE ap.resource_name = @AppName
-            AND ch.resource_name = @ChannelName
-            ORDER BY dr.resource_name;
-            """;
-
-        command.Parameters.AddWithValue("@AppName", appName);
-        command.Parameters.AddWithValue("@ChannelName", channelName);
-
+        var subscriptions = new List<Dictionary<string, object?>>();
         using var reader = command.ExecuteReader();
-
         while (reader.Read())
         {
-            string recordName = Uri.EscapeDataString(reader.GetString(0));
-
-            paths.Add(
-                $"/api/solid/{Uri.EscapeDataString(appName)}" +
-                $"/{Uri.EscapeDataString(channelName)}/{recordName}"
-            );
+            subscriptions.Add(new Dictionary<string, object?>
+            {
+                ["endpoint"] = reader.GetString(0)
+            });
         }
-
-        return paths;
+        return subscriptions;
     }
 
-
-    public List<string> DiscoverSubscriptions(
-        string appName,
-        string channelName)
+    public int DeleteExpiredSubscriptions()
     {
-        var paths = new List<string>();
-
-        using var connection = new SqliteConnection(connectionString);
+        using var connection = new SqliteConnection(_connectionString);
         connection.Open();
-
         using var command = connection.CreateCommand();
-
         command.CommandText = """
-            SELECT sb.resource_name
-            FROM subscriptions sb
-            JOIN channels ch ON sb.channel_id = ch.id
-            JOIN applications ap ON ch.application_id = ap.id
-            WHERE ap.resource_name = @AppName
-            AND ch.resource_name = @ChannelName
-            ORDER BY sb.resource_name;
+            DELETE FROM Subscriptions
+            WHERE DtExpiration != ''
+              AND DtExpiration <= @now;
             """;
-
-        command.Parameters.AddWithValue("@AppName", appName);
-        command.Parameters.AddWithValue("@ChannelName", channelName);
-
-        using var reader = command.ExecuteReader();
-
-        while (reader.Read())
-        {
-            string subName = Uri.EscapeDataString(reader.GetString(0));
-
-            paths.Add(
-                $"/api/solid/{Uri.EscapeDataString(appName)}" +
-                $"/{Uri.EscapeDataString(channelName)}/subs/{subName}"
-            );
-        }
-
-        return paths;
+        command.Parameters.AddWithValue("@now", NowIso());
+        return command.ExecuteNonQuery();
     }
-//-------------------------------------
 
+    #endregion
 
-    public List<string> DiscoverApplications()
+    #region Maps
+    private static Application MapApplication(SqliteDataReader r) => new()
     {
-        var paths = new List<string>();
+        Id = r.GetInt32(0),
+        ResType = r.GetString(1),
+        ResourceName = r.GetString(2),
+        ResourceDesc = r.GetString(3),
+        DtCreation = r.GetString(4)
+    };
 
-        using var connection = new SqliteConnection(connectionString);
-        connection.Open();
-
-        using var command = connection.CreateCommand();
-
-        command.CommandText = """
-            SELECT resource_name
-            FROM applications
-            ORDER BY resource_name
-            """;
-
-        using var reader = command.ExecuteReader();
-
-        while (reader.Read())
-        {
-            var name = Uri.EscapeDataString(reader.GetString(0));
-            paths.Add($"/api/solid/{name}");
-        }
-
-        return paths;
-    }
-
-    public List<string> DiscoverChannels(string? appName = null)
+    private static Channel MapChannel(SqliteDataReader r) => new()
     {
-        var paths = new List<string>();
+        Id = r.GetInt32(0),
+        ResType = r.GetString(1),
+        ResourceName = r.GetString(2),
+        ResourceDesc = r.GetString(3),
+        DtCreation = r.GetString(4),
+        AppId = r.GetInt32(5)
+    };
 
-        using var connection = new SqliteConnection(connectionString);
-        connection.Open();
+    private static DataRecord MapDataRecord(SqliteDataReader r) => new()
+    {
+        Id = r.GetInt32(0),
+        ResType = r.GetString(1),
+        ResourceName = r.GetString(2),
+        ContentType = r.GetString(3),
+        Content = r.GetString(4),
+        DtCreation = r.GetString(5),
+        DtExpiration = r.GetString(6),
+        ChannelId = r.GetInt32(7)
+    };
 
-        using var command = connection.CreateCommand();
-
-        command.CommandText = """
-            SELECT a.resource_name, c.resource_name
-            FROM channels c
-            JOIN applications a ON c.application_id = a.id
-            WHERE @AppName IS NULL OR a.resource_name = @AppName
-            ORDER BY a.resource_name, c.resource_name
-            """;
-
-        command.Parameters.AddWithValue(
-            "@AppName",
-            (object?)appName ?? DBNull.Value
-        );
-
-        using var reader = command.ExecuteReader();
-
-        while (reader.Read())
-        {
-            string application = Uri.EscapeDataString(reader.GetString(0));
-            string channel = Uri.EscapeDataString(reader.GetString(1));
-
-            paths.Add($"/api/solid/{application}/{channel}");
-        }
-
-        return paths;
-    }
-
-
+    private static Subscription MapSubscription(SqliteDataReader r) => new()
+    {
+        Id = r.GetInt32(0),
+        ResType = r.GetString(1),
+        ResourceName = r.GetString(2),
+        EVT = r.GetInt32(3),
+        Endpoint = r.GetString(4),
+        DtCreation = r.GetString(5),
+        DtExpiration = r.GetString(6),
+        ChannelId = r.GetInt32(7)
+    };
+    #endregion
 }
-
-
