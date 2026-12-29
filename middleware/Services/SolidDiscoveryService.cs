@@ -39,9 +39,6 @@ public sealed class SolidDiscoveryService : ISolidDiscoveryService
             return results;
         }
 
-        if (type == "application")
-            return new List<string>();
-
         var channels = await GetChannelsAsync(appName, channelName);
         var appUrlChannels = $"{baseUrl}/{appName}";
 

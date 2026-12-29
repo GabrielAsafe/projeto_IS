@@ -47,6 +47,11 @@ public class ApplicationController : ControllerBase
 
         if (Request.Headers.TryGetValue("solid-discovery", out var value))
         {
+            if (Array.IndexOf(["application"], value.ToString()) != -1)
+            {
+                return Ok(new List<string>());
+            }
+
             var discovery = await _discovery.GetDiscoveryAsync(value!, name);
             return Ok(discovery);
         }
