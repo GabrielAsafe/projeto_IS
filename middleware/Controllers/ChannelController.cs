@@ -58,7 +58,9 @@ public class ChannelController : ControllerBase
             if (created is null)
                 return NotFound(new { error = $"Parent application '{appName}' not found." });
 
-            return CreatedAtAction(nameof(GetByName), new { appName, name = created.ResourceName }, created);
+            return Created(
+                $"/api/solid/{Uri.EscapeDataString(appName)}/{Uri.EscapeDataString(created.ResourceName)}",
+                created);
         }
         catch (Exception)
         {

@@ -3,10 +3,13 @@ using DataRecordSOLID;
 namespace middleware.Services;
 public interface IDataRecordService
 {
-    Task<DataRecord> CreateDRAsync(DataRecord record);
+    Task<DataRecord?> CreateDRAsync(
+        string appName,
+        string channelName,
+        DataRecord record);
 
     Task<DataRecord?> DeleteDRAsync(
-        int channelId,
-        string resourceName
-    );
+        string appName,
+        string channelName,
+        string resourceName);
 }

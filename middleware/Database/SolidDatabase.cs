@@ -83,8 +83,7 @@ public class SOLIDDatabase
                     ChannelID INTEGER NOT NULL,
                     FOREIGN KEY (ChannelID) REFERENCES Channels(Id)
                         ON DELETE CASCADE
-                        ON UPDATE NO ACTION,
-                    UNIQUE (ChannelID, ResourceName)
+                        ON UPDATE NO ACTION
                 );
             ";
 
@@ -101,8 +100,7 @@ public class SOLIDDatabase
                     ChannelID INTEGER NOT NULL,
                     FOREIGN KEY (ChannelID) REFERENCES Channels(Id)
                         ON DELETE CASCADE
-                        ON UPDATE NO ACTION,
-                    UNIQUE (ChannelID, ResourceName)
+                        ON UPDATE NO ACTION
                 );
             ";
 
@@ -464,7 +462,7 @@ public class SOLIDDatabase
         return record;
     }
 
-    public async Task<bool> DeleteDataRecordAsync(string appName, string channelName, string resourceName)
+    public async Task<DataRecord?> DeleteDataRecordAsync(string appName, string channelName, string resourceName)
     {
         await using var connection = await OpenConnectionAsync();
         await using var command = connection.CreateCommand();
@@ -477,13 +475,16 @@ public class SOLIDDatabase
                   INNER JOIN Applications a ON c.AppID = a.Id
                   WHERE a.ResourceName = @appName
                     AND c.ResourceName = @channelName
-              );
+              )
+            RETURNING Id, ResType, ResourceName, ContentType, Content,
+                      DtCreation, DtExpiration, ChannelID;
             """;
         command.Parameters.AddWithValue("@appName", appName);
         command.Parameters.AddWithValue("@channelName", channelName);
         command.Parameters.AddWithValue("@resourceName", resourceName);
 
-        return await command.ExecuteNonQueryAsync() > 0;
+        await using var reader = await command.ExecuteReaderAsync();
+        return await reader.ReadAsync() ? MapDataRecord(reader) : null;
     }
 
     public List<(DataRecord record, string path)> GetExpiredDataRecords()

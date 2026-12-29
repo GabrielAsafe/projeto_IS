@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("MoistureSensor")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+367d2b949d5cb09fcb98fb36d50e752ed1a132ba")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+6171ef9bd946c78bdb8d69c3dfe80c32a0ea04c7")]
 [assembly: System.Reflection.AssemblyProductAttribute("MoistureSensor")]
 [assembly: System.Reflection.AssemblyTitleAttribute("MoistureSensor")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
