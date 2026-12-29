@@ -96,6 +96,9 @@ public class DataRecordController : ControllerBase
             if (subscription is null)
                 return BadRequest(new { error = "Invalid subscription body." });
 
+            if(subscription.EVT != 1 && subscription.EVT != 2)
+                return BadRequest(new { error = "evt only accpts values 1 and 2." });
+
             var createdSubscription = await _database.CreateSubscriptionAsync(
                 appName,
                 channelName,

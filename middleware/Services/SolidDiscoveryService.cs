@@ -18,20 +18,38 @@ public sealed class SolidDiscoveryService : ISolidDiscoveryService
 
     public async Task<object> GetDiscoveryAsync(
         string type,
-        string appName,
+        string? appName,
         string? channelName = null)
     {
+        var baseUrl = "/api/solid";
+
+        if (appName is null)
+        {
+            var apps = await _database.GetAllApplicationsAsync();
+
+            if (type == "application")
+                return apps.Select(a => $"{baseUrl}/{a.ResourceName}").ToList();
+
+            var results = new List<string>();
+            foreach (var app in apps)
+            {
+                var scoped = (List<string>)await GetDiscoveryAsync(type, app.ResourceName);
+                results.AddRange(scoped);
+            }
+            return results;
+        }
+
         if (type == "application")
-            return await _database.GetAllApplicationsAsync();
+            return new List<string>();
 
         var channels = await GetChannelsAsync(appName, channelName);
-        var appUrl = $"/api/solid/{appName}";
+        var appUrlChannels = $"{baseUrl}/{appName}";
 
         switch (type)
         {
             case "channel":
                 return channels
-                    .Select(channel => $"{appUrl}/{channel.ResourceName}")
+                    .Select(channel => $"{appUrlChannels}/{channel.ResourceName}")
                     .ToList();
 
             case "data-record":
@@ -43,7 +61,7 @@ public sealed class SolidDiscoveryService : ISolidDiscoveryService
                         if (records is null)
                             continue;
 
-                        var channelUrl = $"{appUrl}/{channel.ResourceName}";
+                        var channelUrl = $"{appUrlChannels}/{channel.ResourceName}";
                         urls.AddRange(records.Select(record =>
                             $"{channelUrl}/{record.ResourceName}"));
                     }
@@ -60,7 +78,7 @@ public sealed class SolidDiscoveryService : ISolidDiscoveryService
                         if (subscriptions is null)
                             continue;
 
-                        var channelUrl = $"{appUrl}/{channel.ResourceName}/subs";
+                        var channelUrl = $"{appUrlChannels}/{channel.ResourceName}/subs";
                         urls.AddRange(subscriptions.Select(subscription =>
                             $"{channelUrl}/{subscription.ResourceName}"));
                     }

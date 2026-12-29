@@ -14,155 +14,956 @@ config:
       bypassProxy: ''
 items:
   - info:
-      name: Create application
-      type: http
+      name: 01 - Applications
+      type: folder
       seq: 1
-    http:
-      method: POST
-      url: '{{host}}/api/solid'
-      headers:
-        - name: Content-Type
-          value: application/json
-      body:
-        type: json
-        data: |-
-          {
-            "res-type": "application",
-            "resource-name": "app1",
-            "resource-desc": "Sample application"
-          }
-    settings:
-      encodeUrl: true
-      timeout: 0
-      followRedirects: true
-      maxRedirects: 5
-      forwardAuthorizationHeader: false
+    request:
+      auth: inherit
+    items:
+      - info:
+          name: Create application
+          type: http
+          seq: 1
+        http:
+          method: POST
+          url: '{{host}}/api/solid'
+          headers:
+            - name: Content-Type
+              value: application/json
+          body:
+            type: json
+            data: |-
+              {
+                "res-type": "application",
+                "resource-name": "{{app}}",
+                "resource-desc": "Sample test application"
+              }
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
+      - info:
+          name: Create application (duplicate auto-name)
+          type: http
+          seq: 2
+        http:
+          method: POST
+          url: '{{host}}/api/solid'
+          headers:
+            - name: Content-Type
+              value: application/json
+          body:
+            type: json
+            data: |-
+              {
+                "res-type": "application",
+                "resource-name": "{{app}}",
+                "resource-desc": "Should auto-generate app-1"
+              }
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
+      - info:
+          name: Get application
+          type: http
+          seq: 3
+        http:
+          method: GET
+          url: '{{host}}/api/solid/{{app}}'
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
+      - info:
+          name: Update application
+          type: http
+          seq: 4
+        http:
+          method: PUT
+          url: '{{host}}/api/solid/{{app}}'
+          headers:
+            - name: Content-Type
+              value: application/json
+          body:
+            type: json
+            data: |-
+              {
+                "res-type": "application",
+                "resource-desc": "Updated test application"
+              }
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
   - info:
-      name: Get application
-      type: http
+      name: 02 - Channels
+      type: folder
       seq: 2
-    http:
-      method: GET
-      url: '{{host}}/api/solid/app1'
-    settings:
-      encodeUrl: true
-      timeout: 0
-      followRedirects: true
-      maxRedirects: 5
-      forwardAuthorizationHeader: false
+    request:
+      auth: inherit
+    items:
+      - info:
+          name: Create channel
+          type: http
+          seq: 1
+        http:
+          method: POST
+          url: '{{host}}/api/solid/{{app}}'
+          headers:
+            - name: Content-Type
+              value: application/json
+          body:
+            type: json
+            data: |-
+              {
+                "res-type": "channel",
+                "resource-name": "{{channel}}",
+                "resource-desc": "Sample test channel"
+              }
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
+      - info:
+          name: Create channel (duplicate auto-name)
+          type: http
+          seq: 2
+        http:
+          method: POST
+          url: '{{host}}/api/solid/{{app}}'
+          headers:
+            - name: Content-Type
+              value: application/json
+          body:
+            type: json
+            data: |-
+              {
+                "res-type": "channel",
+                "resource-name": "{{channel}}",
+                "resource-desc": "Should auto-generate channel-1"
+              }
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
+      - info:
+          name: Get channel
+          type: http
+          seq: 3
+        http:
+          method: GET
+          url: '{{host}}/api/solid/{{app}}/{{channel}}'
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
+      - info:
+          name: Update channel
+          type: http
+          seq: 4
+        http:
+          method: PUT
+          url: '{{host}}/api/solid/{{app}}/{{channel}}'
+          headers:
+            - name: Content-Type
+              value: application/json
+          body:
+            type: json
+            data: |-
+              {
+                "res-type": "channel",
+                "resource-desc": "Updated test channel"
+              }
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
   - info:
-      name: Update application
-      type: http
+      name: 03 - Data Records
+      type: folder
       seq: 3
-    http:
-      method: PUT
-      url: '{{host}}/api/solid/app1'
-      headers:
-        - name: Content-Type
-          value: application/json
-      body:
-        type: json
-        data: |-
-          {
-            "res-type": "application",
-            "resource-desc": "Updated application"
-          }
-    settings:
-      encodeUrl: true
-      timeout: 0
-      followRedirects: true
-      maxRedirects: 5
-      forwardAuthorizationHeader: false
+    request:
+      auth: inherit
+    items:
+      - info:
+          name: Create data-record (JSON)
+          type: http
+          seq: 1
+        http:
+          method: POST
+          url: '{{host}}/api/solid/{{app}}/{{channel}}'
+          headers:
+            - name: Content-Type
+              value: application/json
+          body:
+            type: json
+            data: |-
+              {
+                "res-type": "data-record",
+                "resource-name": "test-dr",
+                "content-type": "application/json",
+                "content": "{\"humidity\":42}",
+                "dt-expiration": ""
+              }
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
+      - info:
+          name: Create data-record (duplicate auto-name)
+          type: http
+          seq: 2
+        http:
+          method: POST
+          url: '{{host}}/api/solid/{{app}}/{{channel}}'
+          headers:
+            - name: Content-Type
+              value: application/json
+          body:
+            type: json
+            data: |-
+              {
+                "res-type": "data-record",
+                "resource-name": "test-dr",
+                "content-type": "text/plain",
+                "content": "55",
+                "dt-expiration": ""
+              }
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
+      - info:
+          name: Create data-record (XML)
+          type: http
+          seq: 3
+        http:
+          method: POST
+          url: '{{host}}/api/solid/{{app}}/{{channel}}'
+          headers:
+            - name: Content-Type
+              value: application/json
+          body:
+            type: json
+            data: |-
+              {
+                "res-type": "data-record",
+                "resource-name": "test-dr-xml",
+                "content-type": "application/xml",
+                "content": "<humidity>30</humidity>",
+                "dt-expiration": ""
+              }
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
+      - info:
+          name: Create data-record (expired for ExpirationService test)
+          type: http
+          seq: 4
+        http:
+          method: POST
+          url: '{{host}}/api/solid/{{app}}/{{channel}}'
+          headers:
+            - name: Content-Type
+              value: application/json
+          body:
+            type: json
+            data: |-
+              {
+                "res-type": "data-record",
+                "resource-name": "test-dr-expired",
+                "content-type": "text/plain",
+                "content": "10",
+                "dt-expiration": "2020-01-01T00:00:00"
+              }
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
+      - info:
+          name: Get data-record
+          type: http
+          seq: 5
+        http:
+          method: GET
+          url: '{{host}}/api/solid/{{app}}/{{channel}}/test-dr'
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
   - info:
-      name: Create channel
-      type: http
+      name: 04 - Subscriptions
+      type: folder
       seq: 4
-    http:
-      method: POST
-      url: '{{host}}/api/solid/app1'
-      headers:
-        - name: Content-Type
-          value: application/json
-      body:
-        type: json
-        data: |-
-          {
-            "res-type": "channel",
-            "resource-name": "channel1",
-            "resource-desc": "Sample channel"
-          }
-    settings:
-      encodeUrl: true
-      timeout: 0
-      followRedirects: true
-      maxRedirects: 5
-      forwardAuthorizationHeader: false
+    request:
+      auth: inherit
+    items:
+      - info:
+          name: Create subscription (HTTP creation, evt=1)
+          type: http
+          seq: 1
+        http:
+          method: POST
+          url: '{{host}}/api/solid/{{app}}/{{channel}}'
+          headers:
+            - name: Content-Type
+              value: application/json
+          body:
+            type: json
+            data: |-
+              {
+                "res-type": "subscription",
+                "resource-name": "test-sub-http",
+                "evt": 1,
+                "endpoint": "{{httpNotifyUrl}}",
+                "dt-expiration": ""
+              }
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
+      - info:
+          name: Create subscription (HTTP deletion, evt=2)
+          type: http
+          seq: 2
+        http:
+          method: POST
+          url: '{{host}}/api/solid/{{app}}/{{channel}}'
+          headers:
+            - name: Content-Type
+              value: application/json
+          body:
+            type: json
+            data: |-
+              {
+                "res-type": "subscription",
+                "resource-name": "test-sub-del",
+                "evt": 2,
+                "endpoint": "{{httpNotifyUrl}}",
+                "dt-expiration": ""
+              }
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
+      - info:
+          name: Create subscription (duplicate auto-name)
+          type: http
+          seq: 3
+        http:
+          method: POST
+          url: '{{host}}/api/solid/{{app}}/{{channel}}'
+          headers:
+            - name: Content-Type
+              value: application/json
+          body:
+            type: json
+            data: |-
+              {
+                "res-type": "subscription",
+                "resource-name": "test-sub-http",
+                "evt": 1,
+                "endpoint": "{{httpNotifyUrl}}",
+                "dt-expiration": ""
+              }
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
+      - info:
+          name: Create subscription (MQTT creation, evt=1)
+          type: http
+          seq: 4
+        http:
+          method: POST
+          url: '{{host}}/api/solid/{{app}}/{{channel}}'
+          headers:
+            - name: Content-Type
+              value: application/json
+          body:
+            type: json
+            data: |-
+              {
+                "res-type": "subscription",
+                "resource-name": "test-sub-mqtt",
+                "evt": 1,
+                "endpoint": "{{mqttBrokerUrl}}",
+                "dt-expiration": ""
+              }
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
+      - info:
+          name: Get subscription
+          type: http
+          seq: 5
+        http:
+          method: GET
+          url: '{{host}}/api/solid/{{app}}/{{channel}}/subs/test-sub-http'
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
+      - info:
+          name: Trigger notification (create dr)
+          type: http
+          seq: 6
+        http:
+          method: POST
+          url: '{{host}}/api/solid/{{app}}/{{channel}}'
+          headers:
+            - name: Content-Type
+              value: application/json
+          body:
+            type: json
+            data: |-
+              {
+                "res-type": "data-record",
+                "resource-name": "test-dr-notify",
+                "content-type": "text/plain",
+                "content": "25",
+                "dt-expiration": ""
+              }
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
+      - info:
+          name: Trigger notification (delete dr)
+          type: http
+          seq: 7
+        http:
+          method: DELETE
+          url: '{{host}}/api/solid/{{app}}/{{channel}}/test-dr-notify'
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
   - info:
-      name: Get channel
-      type: http
+      name: 05 - Discovery
+      type: folder
       seq: 5
-    http:
-      method: GET
-      url: '{{host}}/api/solid/app1/channel1'
-    settings:
-      encodeUrl: true
-      timeout: 0
-      followRedirects: true
-      maxRedirects: 5
-      forwardAuthorizationHeader: false
+    request:
+      auth: inherit
+    items:
+      - info:
+          name: Root - missing header (expect 400)
+          type: http
+          seq: 1
+        http:
+          method: GET
+          url: '{{host}}/api/solid'
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
+      - info:
+          name: Root - discover application
+          type: http
+          seq: 2
+        http:
+          method: GET
+          url: '{{host}}/api/solid'
+          headers:
+            - name: solid-discovery
+              value: application
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
+      - info:
+          name: Root - discover channel
+          type: http
+          seq: 3
+        http:
+          method: GET
+          url: '{{host}}/api/solid'
+          headers:
+            - name: solid-discovery
+              value: channel
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
+      - info:
+          name: Root - discover data-record
+          type: http
+          seq: 4
+        http:
+          method: GET
+          url: '{{host}}/api/solid'
+          headers:
+            - name: solid-discovery
+              value: data-record
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
+      - info:
+          name: Root - discover subscription
+          type: http
+          seq: 5
+        http:
+          method: GET
+          url: '{{host}}/api/solid'
+          headers:
+            - name: solid-discovery
+              value: subscription
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
+      - info:
+          name: App - discover application (expect [])
+          type: http
+          seq: 6
+        http:
+          method: GET
+          url: '{{host}}/api/solid/{{app}}'
+          headers:
+            - name: solid-discovery
+              value: application
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
+      - info:
+          name: App - discover channel
+          type: http
+          seq: 7
+        http:
+          method: GET
+          url: '{{host}}/api/solid/{{app}}'
+          headers:
+            - name: solid-discovery
+              value: channel
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
+      - info:
+          name: App - discover data-record
+          type: http
+          seq: 8
+        http:
+          method: GET
+          url: '{{host}}/api/solid/{{app}}'
+          headers:
+            - name: solid-discovery
+              value: data-record
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
+      - info:
+          name: App - discover subscription
+          type: http
+          seq: 9
+        http:
+          method: GET
+          url: '{{host}}/api/solid/{{app}}'
+          headers:
+            - name: solid-discovery
+              value: subscription
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
+      - info:
+          name: Channel - discover channel (expect [])
+          type: http
+          seq: 10
+        http:
+          method: GET
+          url: '{{host}}/api/solid/{{app}}/{{channel}}'
+          headers:
+            - name: solid-discovery
+              value: channel
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
+      - info:
+          name: Channel - discover data-record
+          type: http
+          seq: 11
+        http:
+          method: GET
+          url: '{{host}}/api/solid/{{app}}/{{channel}}'
+          headers:
+            - name: solid-discovery
+              value: data-record
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
+      - info:
+          name: Channel - discover subscription
+          type: http
+          seq: 12
+        http:
+          method: GET
+          url: '{{host}}/api/solid/{{app}}/{{channel}}'
+          headers:
+            - name: solid-discovery
+              value: subscription
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
+      - info:
+          name: DataRecord - discover data-record (expect [])
+          type: http
+          seq: 13
+        http:
+          method: GET
+          url: '{{host}}/api/solid/{{app}}/{{channel}}/test-dr'
+          headers:
+            - name: solid-discovery
+              value: data-record
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
+      - info:
+          name: Subscription - discover subscription (expect [])
+          type: http
+          seq: 14
+        http:
+          method: GET
+          url: '{{host}}/api/solid/{{app}}/{{channel}}/subs/test-sub-http'
+          headers:
+            - name: solid-discovery
+              value: subscription
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
   - info:
-      name: Update channel
-      type: http
+      name: 06 - Error Cases
+      type: folder
       seq: 6
-    http:
-      method: PUT
-      url: '{{host}}/api/solid/app1/channel1'
-      headers:
-        - name: Content-Type
-          value: application/json
-      body:
-        type: json
-        data: |-
-          {
-            "res-type": "channel",
-            "resource-desc": "Updated channel"
-          }
-    settings:
-      encodeUrl: true
-      timeout: 0
-      followRedirects: true
-      maxRedirects: 5
-      forwardAuthorizationHeader: false
+    request:
+      auth: inherit
+    items:
+      - info:
+          name: Create app - invalid res-type (expect 400)
+          type: http
+          seq: 1
+        http:
+          method: POST
+          url: '{{host}}/api/solid'
+          headers:
+            - name: Content-Type
+              value: application/json
+          body:
+            type: json
+            data: |-
+              {
+                "res-type": "wrong",
+                "resource-name": "bad-app",
+                "resource-desc": "Invalid"
+              }
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
+      - info:
+          name: Update app - rename blocked (expect 400)
+          type: http
+          seq: 2
+        http:
+          method: PUT
+          url: '{{host}}/api/solid/{{app}}'
+          headers:
+            - name: Content-Type
+              value: application/json
+          body:
+            type: json
+            data: |-
+              {
+                "res-type": "application",
+                "resource-name": "different-name",
+                "resource-desc": "Should fail"
+              }
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
+      - info:
+          name: Get missing app (expect 404)
+          type: http
+          seq: 3
+        http:
+          method: GET
+          url: '{{host}}/api/solid/does-not-exist'
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
+      - info:
+          name: Create channel under missing app (expect 404)
+          type: http
+          seq: 4
+        http:
+          method: POST
+          url: '{{host}}/api/solid/does-not-exist'
+          headers:
+            - name: Content-Type
+              value: application/json
+          body:
+            type: json
+            data: |-
+              {
+                "res-type": "channel",
+                "resource-name": "x",
+                "resource-desc": "Should 404"
+              }
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
+      - info:
+          name: Get channel under missing app (expect 404)
+          type: http
+          seq: 5
+        http:
+          method: GET
+          url: '{{host}}/api/solid/does-not-exist/x'
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
+      - info:
+          name: Create subscription - invalid evt (expect 400)
+          type: http
+          seq: 6
+        http:
+          method: POST
+          url: '{{host}}/api/solid/{{app}}/{{channel}}'
+          headers:
+            - name: Content-Type
+              value: application/json
+          body:
+            type: json
+            data: |-
+              {
+                "res-type": "subscription",
+                "resource-name": "bad-evt",
+                "evt": 3,
+                "endpoint": "{{httpNotifyUrl}}",
+                "dt-expiration": ""
+              }
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
+      - info:
+          name: Get missing data-record (expect 404)
+          type: http
+          seq: 7
+        http:
+          method: GET
+          url: '{{host}}/api/solid/{{app}}/{{channel}}/missing-dr'
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
+      - info:
+          name: Get missing subscription (expect 404)
+          type: http
+          seq: 8
+        http:
+          method: GET
+          url: '{{host}}/api/solid/{{app}}/{{channel}}/subs/missing-sub'
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
   - info:
-      name: Delete channel
-      type: http
+      name: 07 - Cleanup
+      type: folder
       seq: 7
-    http:
-      method: DELETE
-      url: '{{host}}/api/solid/app1/channel1'
-    settings:
-      encodeUrl: true
-      timeout: 0
-      followRedirects: true
-      maxRedirects: 5
-      forwardAuthorizationHeader: false
-  - info:
-      name: Delete application
-      type: http
-      seq: 8
-    http:
-      method: DELETE
-      url: '{{host}}/api/solid/app1'
-    settings:
-      encodeUrl: true
-      timeout: 0
-      followRedirects: true
-      maxRedirects: 5
-      forwardAuthorizationHeader: false
+    request:
+      auth: inherit
+    items:
+      - info:
+          name: Delete data-record
+          type: http
+          seq: 1
+        http:
+          method: DELETE
+          url: '{{host}}/api/solid/{{app}}/{{channel}}/test-dr'
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
+      - info:
+          name: Delete subscription
+          type: http
+          seq: 2
+        http:
+          method: DELETE
+          url: '{{host}}/api/solid/{{app}}/{{channel}}/subs/test-sub-http'
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
+      - info:
+          name: Delete channel
+          type: http
+          seq: 3
+        http:
+          method: DELETE
+          url: '{{host}}/api/solid/{{app}}/{{channel}}'
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
+      - info:
+          name: Delete auto-generated app (app-1)
+          type: http
+          seq: 4
+        http:
+          method: DELETE
+          url: '{{host}}/api/solid/app-1'
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
+      - info:
+          name: Delete application (cascades remaining)
+          type: http
+          seq: 5
+        http:
+          method: DELETE
+          url: '{{host}}/api/solid/{{app}}'
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
+      - info:
+          name: Verify cascade delete (expect 404)
+          type: http
+          seq: 6
+        http:
+          method: GET
+          url: '{{host}}/api/solid/{{app}}/{{channel}}/test-dr-xml'
+        settings:
+          encodeUrl: true
+          timeout: 0
+          followRedirects: true
+          maxRedirects: 5
+          forwardAuthorizationHeader: false
 request:
   variables:
     - name: host
       value: 'http://localhost:8765'
+    - name: app
+      value: test-app
+    - name: channel
+      value: test-channel
+    - name: httpNotifyUrl
+      value: 'http://localhost:9000/notify/'
+    - name: mqttBrokerUrl
+      value: 'mqtt://localhost:1883'
 bundled: true
 extensions:
   bruno:

@@ -18,6 +18,23 @@ public class ApplicationController : ControllerBase
         _discovery = discovery;
     }
 
+
+    /// <summary>Discovers resources recursively from the root /api/solid scope using the solid-discovery header.</summary>
+    [HttpGet]
+    [ProducesResponseType(typeof(List<string>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> DiscoverRoot()
+    {
+        if (!Request.Headers.TryGetValue("solid-discovery", out var value)
+            || string.IsNullOrWhiteSpace(value))
+        {
+            return BadRequest(new { error = "The 'solid-discovery' header is required on GET /api/solid." });
+        }
+
+        var discovery = await _discovery.GetDiscoveryAsync(value.ToString().Trim());
+        return Ok(discovery);
+    }
+    
     /// <summary>Gets a application.</summary>
     [HttpGet("{name}")]
     [ProducesResponseType(StatusCodes.Status200OK)]
