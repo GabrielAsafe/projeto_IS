@@ -1,15 +1,15 @@
 namespace middleware.Services;
 
-using middleware.Models;
+using DatabaseSOLID;
 
 public class ExpirationService : BackgroundService
 {
-    private readonly SolidDatabase database;
+    private readonly SOLIDDatabase database;
     private readonly NotificationService notifications;
     private readonly ILogger<ExpirationService> logger;
 
     public ExpirationService(
-        SolidDatabase database,
+        SOLIDDatabase database,
         NotificationService notifications,
         ILogger<ExpirationService> logger)
     {

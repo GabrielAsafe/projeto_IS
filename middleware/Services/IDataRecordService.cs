@@ -1,5 +1,6 @@
+using DataRecordSOLID;
+
 namespace middleware.Services;
-using middleware.Models;
 public interface IDataRecordService
 {
     Task<DataRecord> CreateDRAsync(DataRecord record);

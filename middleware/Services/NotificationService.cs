@@ -1,18 +1,18 @@
 namespace middleware.Services;
 
 using System.Net.Http.Json;
-using middleware.Models;
 using System.Text.Json;
-
+using DatabaseSOLID;
+using DataRecordSOLID;
 
 public class NotificationService
 {
-    private readonly SolidDatabase database;
+    private readonly SOLIDDatabase database;
     private readonly HttpClient http;
     private readonly ILogger<NotificationService> logger;
     private readonly MqttService mqtt;
   public NotificationService(
-    SolidDatabase database,
+    SOLIDDatabase database,
     HttpClient http,
     MqttService mqtt,
     ILogger<NotificationService> logger)
