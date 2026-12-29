@@ -64,7 +64,6 @@ SELECT
     2,
     'http://localhost:9090/notifications',
     strftime('%Y-%m-%dT%H:%M:%S', 'now'),
-<<<<<<< HEAD
     '',
     ch.Id
 FROM Channels ch
@@ -78,33 +77,10 @@ INSERT INTO DataRecords (
 )
 SELECT
     'data-record',
-=======
-    NULL
-FROM channels ch
-JOIN applications app
-    ON ch.application_id = app.id
-WHERE app.resource_name = 'app1'
-  AND ch.resource_name = 'channel1';
-
-
-
-
-INSERT INTO data_records(
-    channel_id,
-    resource_name,
-    content_type,
-    content,
-    created_at,
-    expires_at
-)
-SELECT
-    ch.id,
->>>>>>> origin/Sensor_Vale_Simlation
     'dr-expiration-test',
     'text/plain',
     '25',
     strftime('%Y-%m-%dT%H:%M:%S', 'now'),
-<<<<<<< HEAD
     strftime('%Y-%m-%dT%H:%M:%S', 'now', '+20 seconds'),
     ch.Id
 FROM Channels ch
@@ -128,21 +104,3 @@ FROM Channels ch
 JOIN Applications app ON ch.AppID = app.Id
 WHERE app.ResourceName = 'app1'
   AND ch.ResourceName = 'channel1';
-=======
-    strftime('%Y-%m-%dT%H:%M:%S', 'now', '+20 seconds')
-FROM channels ch
-JOIN applications app
-    ON ch.application_id = app.id
-WHERE app.resource_name = 'app1'
-  AND ch.resource_name = 'channel1';
-
-
-  --subscrição para testar criações 
-INSERT INTO subscriptions(channel_id,resource_name,evt,endpoint,created_at,expires_at)
-VALUES((SELECT ch.id FROM channels ch 
-        JOIN applications app ON ch.application_id=app.id 
-        WHERE app.resource_name='app1' AND ch.resource_name='channel1'),
-        'sub2',2,'http://localhost:9090/notifications', 
-        strftime('%Y-%m-%dT%H:%M:%S', 'now'),
-    strftime('%Y-%m-%dT%H:%M:%S', 'now', '+20 seconds'));
->>>>>>> origin/Sensor_Vale_Simlation

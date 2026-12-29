@@ -7,7 +7,8 @@ public class Worker(ILogger<Worker> logger, IConfiguration config) : BackgroundS
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var middlewareUrl = config["MiddlewareUrl"] ?? "http://localhost:8765";
-        var client = new SolidClient(middlewareUrl);
+        var notificationEndpoint = config["WaterValveUrl"] ?? "http://localhost:5238/notify";
+        var client = new SolidClient(middlewareUrl, notificationEndpoint);
         
         await client.EnsureResourcesExistAsync();
 

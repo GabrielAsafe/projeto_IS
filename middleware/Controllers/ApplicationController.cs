@@ -49,7 +49,7 @@ public class ApplicationController : ControllerBase
         try
         {
             var created = await _database.CreateApplicationAsync(request.ResourceName?.Trim(), request.ResourceDesc);
-            return CreatedAtAction(nameof(GetByName), new { name = created.ResourceName }, created);
+            return Created($"/api/solid/{Uri.EscapeDataString(created.ResourceName)}", created);
         }
         catch (Exception)
         {

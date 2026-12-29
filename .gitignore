@@ -1,2 +1,10 @@
 middleware/bin
 middleware/obj
+
+Simulation/MoistureSensor/bin
+Simulation/MoistureSensor/obj
+
+Simulation/WaterValve/bin
+Simulation/WaterValve/obj
+
+Data/database.db-*

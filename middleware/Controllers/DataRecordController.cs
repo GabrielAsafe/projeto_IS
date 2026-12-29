@@ -4,6 +4,7 @@ using System.Text.Json;
 using DataRecordSOLID;
 using SubscriptionSOLID;
 using ApplicationSOLID.Services;
+using middleware.Services;
 
 namespace DataRecordSOLID.Controllers;
 
@@ -13,16 +14,19 @@ namespace DataRecordSOLID.Controllers;
 public class DataRecordController : ControllerBase
 {
     private readonly SOLIDDatabase _database;
+    private readonly IDataRecordService _dataRecords;
     private readonly ISolidDiscoveryService _discovery;
 
     private readonly ILogger<DataRecordController> _logger;
 
     public DataRecordController(
         SOLIDDatabase database,
+        IDataRecordService dataRecords,
         ISolidDiscoveryService discovery,
         ILogger<DataRecordController> logger)
     {
         _database = database;
+        _dataRecords = dataRecords;
         _discovery = discovery;
         _logger = logger;
     }
@@ -75,20 +79,16 @@ public class DataRecordController : ControllerBase
                 if (record is null)
                     return BadRequest(new { error = "Invalid data-record body." });
 
-                var created = await _database.CreateDataRecordAsync(
+                var created = await _dataRecords.CreateDRAsync(
                     appName,
                     channelName,
-                    record.ResourceName.Trim(),
-                    record.ContentType,
-                    record.Content,
-                    record.DtExpiration);
+                    record);
 
                 if (created is null)
                     return NotFound(new { error = $"Channel '{channelName}' under application '{appName}' not found." });
 
-                return CreatedAtRoute(
-                    "GetDataRecordByName",
-                    new { appName, channelName, recordName = created.ResourceName },
+                return Created(
+                    $"/api/solid/{Uri.EscapeDataString(appName)}/{Uri.EscapeDataString(channelName)}/{Uri.EscapeDataString(created.ResourceName)}",
                     created);
             }
 
@@ -107,9 +107,8 @@ public class DataRecordController : ControllerBase
             if (createdSubscription is null)
                 return NotFound(new { error = $"Channel '{channelName}' under application '{appName}' not found." });
 
-            return CreatedAtRoute(
-                "GetSubscriptionByName",
-                new { appName, channelName, subName = createdSubscription.ResourceName },
+            return Created(
+                $"/api/solid/{Uri.EscapeDataString(appName)}/{Uri.EscapeDataString(channelName)}/subs/{Uri.EscapeDataString(createdSubscription.ResourceName)}",
                 createdSubscription);
         }
         catch (JsonException e)
@@ -134,8 +133,11 @@ public class DataRecordController : ControllerBase
         [FromRoute] string channelName,
         [FromRoute] string resourceName)
     {
-        var deleted = await _database.DeleteDataRecordAsync(appName, channelName, resourceName);
-        if (!deleted)
+        var deleted = await _dataRecords.DeleteDRAsync(
+            appName,
+            channelName,
+            resourceName);
+        if (deleted is null)
             return NotFound(new { error = $"Data Record '{resourceName}' under channel '{channelName}' not found." });
 
         return NoContent();
