@@ -51,3 +51,49 @@ CREATE TABLE IF NOT EXISTS Subscriptions (
         ON UPDATE NO ACTION,
     UNIQUE (ChannelID, ResourceName)
 );
+
+CREATE INDEX IF NOT EXISTS ix_data_records_expiration ON data_records(expires_at);
+CREATE INDEX IF NOT EXISTS ix_subscriptions_expiration ON subscriptions(expires_at);
+CREATE INDEX IF NOT EXISTS ix_subscriptions_channel_event ON subscriptions(channel_id, evt);
+
+-- [PROPOSTA Q-03] No mesmo channel nomes de records e subscriptions não se repetem.
+-- Validação ao nível da BD, além da geração de nome única no serviço público.
+CREATE TRIGGER IF NOT EXISTS tr_data_records_cross_name_insert
+BEFORE INSERT ON data_records
+WHEN EXISTS (
+    SELECT 1 FROM subscriptions s
+    WHERE s.channel_id = NEW.channel_id AND s.resource_name = NEW.resource_name
+)
+BEGIN
+    SELECT RAISE(ABORT, 'resource-name already used in channel');
+END;
+
+CREATE TRIGGER IF NOT EXISTS tr_subscriptions_cross_name_insert
+BEFORE INSERT ON subscriptions
+WHEN EXISTS (
+    SELECT 1 FROM data_records r
+    WHERE r.channel_id = NEW.channel_id AND r.resource_name = NEW.resource_name
+)
+BEGIN
+    SELECT RAISE(ABORT, 'resource-name already used in channel');
+END;
+
+CREATE TRIGGER IF NOT EXISTS tr_data_records_cross_name_update
+BEFORE UPDATE OF resource_name, channel_id ON data_records
+WHEN EXISTS (
+    SELECT 1 FROM subscriptions s
+    WHERE s.channel_id = NEW.channel_id AND s.resource_name = NEW.resource_name
+)
+BEGIN
+    SELECT RAISE(ABORT, 'resource-name already used in channel');
+END;
+
+CREATE TRIGGER IF NOT EXISTS tr_subscriptions_cross_name_update
+BEFORE UPDATE OF resource_name, channel_id ON subscriptions
+WHEN EXISTS (
+    SELECT 1 FROM data_records r
+    WHERE r.channel_id = NEW.channel_id AND r.resource_name = NEW.resource_name
+)
+BEGIN
+    SELECT RAISE(ABORT, 'resource-name already used in channel');
+END;

@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "dgSpecHash": "hJoU5CcXmlw=",
+  "success": true,
+  "projectFilePath": "C:\\Users\\admin\\Documents\\Escolinha\\IS\\projeto_IS\\Simulation\\WaterValve\\WaterValve.csproj",
+  "expectedPackageFiles": [
+    "C:\\Users\\admin\\.nuget\\packages\\microsoft.aspnetcore.openapi\\10.0.13\\microsoft.aspnetcore.openapi.10.0.13.nupkg.sha512",
+    "C:\\Users\\admin\\.nuget\\packages\\microsoft.openapi\\2.12.2\\microsoft.openapi.2.12.2.nupkg.sha512"
+  ],
+  "logs": []
+}
