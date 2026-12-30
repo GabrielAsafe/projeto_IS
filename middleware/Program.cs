@@ -17,6 +17,7 @@ builder.Services.AddHostedService<ExpirationService>();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
+    options.OperationFilter<middleware.OpenApi.SolidOperationFilter>();
     options.SwaggerDoc("v1", new OpenApiInfo
     {
         Title = "SOLID Middleware API",

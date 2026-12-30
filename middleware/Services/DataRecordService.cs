@@ -53,9 +53,10 @@ public sealed class DataRecordService(
         return record;
     }
 
-    private static string GetResourcePath(
+    internal static string GetResourcePath(
         string appName,
         string channelName,
         string resourceName) =>
-        $"/api/solid/{appName}/{channelName}/{resourceName}";
+        $"/api/solid/{Uri.EscapeDataString(appName)}/" +
+        $"{Uri.EscapeDataString(channelName)}/{Uri.EscapeDataString(resourceName)}";
 }

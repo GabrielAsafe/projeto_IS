@@ -540,7 +540,8 @@ public class SOLIDDatabase
                 DtExpiration = reader.GetString(6),
                 ChannelId = reader.GetInt32(7)
             };
-            var path = $"/api/solid/{reader.GetString(8)}/{reader.GetString(9)}/{record.ResourceName}";
+            var path = middleware.Services.DataRecordService.GetResourcePath(
+                reader.GetString(8), reader.GetString(9), record.ResourceName);
             records.Add((record, path));
         }
         return records;

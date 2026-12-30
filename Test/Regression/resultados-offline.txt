@@ -1,0 +1,85 @@
+test_DB01_integrity (__main__.Offline.test_DB01_integrity) ... ok
+test_DB02_submitted_required_sample (__main__.Offline.test_DB02_submitted_required_sample) ... 
+  test_DB02_submitted_required_sample (__main__.Offline.test_DB02_submitted_required_sample) (resource='app1') ... FAIL
+  test_DB02_submitted_required_sample (__main__.Offline.test_DB02_submitted_required_sample) (resource='app1/channel1') ... FAIL
+  test_DB02_submitted_required_sample (__main__.Offline.test_DB02_submitted_required_sample) (resource='app1/channel1/dr1') ... FAIL
+  test_DB02_submitted_required_sample (__main__.Offline.test_DB02_submitted_required_sample) (resource='app1/channel1/subs/sub1') ... FAIL
+test_DB03_scripts_recreate_required_sample (__main__.Offline.test_DB03_scripts_recreate_required_sample) ... ok
+test_DB04_scripts_recreate_same_sample (__main__.Offline.test_DB04_scripts_recreate_same_sample) ... 
+  test_DB04_scripts_recreate_same_sample (__main__.Offline.test_DB04_scripts_recreate_same_sample) (table='Applications') ... FAIL
+  test_DB04_scripts_recreate_same_sample (__main__.Offline.test_DB04_scripts_recreate_same_sample) (table='Channels') ... FAIL
+  test_DB04_scripts_recreate_same_sample (__main__.Offline.test_DB04_scripts_recreate_same_sample) (table='DataRecords') ... FAIL
+  test_DB04_scripts_recreate_same_sample (__main__.Offline.test_DB04_scripts_recreate_same_sample) (table='Subscriptions') ... FAIL
+test_DB05_schema_constraints_cascade (__main__.Offline.test_DB05_schema_constraints_cascade) ... ok
+test_DB06_creation_timestamps_and_evt (__main__.Offline.test_DB06_creation_timestamps_and_evt) ... ok
+test_DB07_humidity_sample_range (__main__.Offline.test_DB07_humidity_sample_range) ... ok
+test_XSD01_schema_and_reference_document (__main__.Offline.test_XSD01_schema_and_reference_document) ... ok
+
+======================================================================
+FAIL: test_DB02_submitted_required_sample (__main__.Offline.test_DB02_submitted_required_sample) (resource='app1')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/4a47e5e88927/deliverable/Test/Regression/regression.py", line 127, in required_seed
+    self.assertIsNotNone(conn.execute(query).fetchone(), f'missing {label}')
+AssertionError: unexpectedly None : missing app1
+
+======================================================================
+FAIL: test_DB02_submitted_required_sample (__main__.Offline.test_DB02_submitted_required_sample) (resource='app1/channel1')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/4a47e5e88927/deliverable/Test/Regression/regression.py", line 127, in required_seed
+    self.assertIsNotNone(conn.execute(query).fetchone(), f'missing {label}')
+AssertionError: unexpectedly None : missing app1/channel1
+
+======================================================================
+FAIL: test_DB02_submitted_required_sample (__main__.Offline.test_DB02_submitted_required_sample) (resource='app1/channel1/dr1')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/4a47e5e88927/deliverable/Test/Regression/regression.py", line 127, in required_seed
+    self.assertIsNotNone(conn.execute(query).fetchone(), f'missing {label}')
+AssertionError: unexpectedly None : missing app1/channel1/dr1
+
+======================================================================
+FAIL: test_DB02_submitted_required_sample (__main__.Offline.test_DB02_submitted_required_sample) (resource='app1/channel1/subs/sub1')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/4a47e5e88927/deliverable/Test/Regression/regression.py", line 127, in required_seed
+    self.assertIsNotNone(conn.execute(query).fetchone(), f'missing {label}')
+AssertionError: unexpectedly None : missing app1/channel1/subs/sub1
+
+======================================================================
+FAIL: test_DB04_scripts_recreate_same_sample (__main__.Offline.test_DB04_scripts_recreate_same_sample) (table='Applications')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/4a47e5e88927/deliverable/Test/Regression/regression.py", line 151, in test_DB04_scripts_recreate_same_sample
+    self.assertTrue(actual == expected, f'{table}: delivered={len(actual)}, SQL={len(expected)}, only delivered={len(actual-expected)}, only SQL={len(expected-actual)}')
+AssertionError: False is not true : Applications: delivered=3, SQL=1, only delivered=3, only SQL=1
+
+======================================================================
+FAIL: test_DB04_scripts_recreate_same_sample (__main__.Offline.test_DB04_scripts_recreate_same_sample) (table='Channels')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/4a47e5e88927/deliverable/Test/Regression/regression.py", line 151, in test_DB04_scripts_recreate_same_sample
+    self.assertTrue(actual == expected, f'{table}: delivered={len(actual)}, SQL={len(expected)}, only delivered={len(actual-expected)}, only SQL={len(expected-actual)}')
+AssertionError: False is not true : Channels: delivered=3, SQL=1, only delivered=3, only SQL=1
+
+======================================================================
+FAIL: test_DB04_scripts_recreate_same_sample (__main__.Offline.test_DB04_scripts_recreate_same_sample) (table='DataRecords')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/4a47e5e88927/deliverable/Test/Regression/regression.py", line 151, in test_DB04_scripts_recreate_same_sample
+    self.assertTrue(actual == expected, f'{table}: delivered={len(actual)}, SQL={len(expected)}, only delivered={len(actual-expected)}, only SQL={len(expected-actual)}')
+AssertionError: False is not true : DataRecords: delivered=448, SQL=1, only delivered=448, only SQL=1
+
+======================================================================
+FAIL: test_DB04_scripts_recreate_same_sample (__main__.Offline.test_DB04_scripts_recreate_same_sample) (table='Subscriptions')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/4a47e5e88927/deliverable/Test/Regression/regression.py", line 151, in test_DB04_scripts_recreate_same_sample
+    self.assertTrue(actual == expected, f'{table}: delivered={len(actual)}, SQL={len(expected)}, only delivered={len(actual-expected)}, only SQL={len(expected-actual)}')
+AssertionError: False is not true : Subscriptions: delivered=3, SQL=1, only delivered=3, only SQL=1
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.069s
+
+FAILED (failures=8)
