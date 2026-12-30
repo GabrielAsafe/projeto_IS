@@ -11,18 +11,31 @@ public class SOLIDDatabase
 
     private readonly string _connectionString;
 
-    public SOLIDDatabase(IConfiguration configuration)
+    public SOLIDDatabase(
+    IConfiguration configuration,
+    IHostEnvironment environment)
     {
-        var configured = configuration.GetConnectionString("DefaultConnection") ?? "Data Source=SOLID.db";
-        _connectionString = ResolveConnectionString(configured);
+        var configured =
+            configuration.GetConnectionString("DefaultConnection")
+            ?? "Data Source=SOLID.db";
+
+        _connectionString = ResolveConnectionString(
+            configured,
+            environment.ContentRootPath);
     }
-    private static string ResolveConnectionString(string cs)
+   private static string ResolveConnectionString(
+    string cs,
+    string contentRoot)
     {
         var builder = new SqliteConnectionStringBuilder(cs);
+
         if (!Path.IsPathRooted(builder.DataSource))
         {
-            builder.DataSource = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, builder.DataSource));
+            builder.DataSource = Path.GetFullPath(
+                builder.DataSource,
+                contentRoot);
         }
+
         return builder.ToString();
     }
 
@@ -506,9 +519,11 @@ public class SOLIDDatabase
             INNER JOIN Channels c ON dr.ChannelID = c.Id
             INNER JOIN Applications a ON c.AppID = a.Id
             WHERE dr.DtExpiration != ''
-              AND dr.DtExpiration <= @now;
+            AND julianday(dr.DtExpiration) <= julianday('now');
             """;
-        command.Parameters.AddWithValue("@now", NowIso());
+        
+        //julianday fix the time zome problem that happens during conversion
+    
 
         var records = new List<(DataRecord record, string path)>();
         using var reader = command.ExecuteReader();
@@ -696,12 +711,15 @@ public class SOLIDDatabase
             SELECT Endpoint
             FROM Subscriptions
             WHERE ChannelID = @channelId
-              AND EVT = @eventType
-              AND (DtExpiration = '' OR DtExpiration > @now);
+            AND EVT = @eventType
+            AND (
+                DtExpiration = ''
+                OR julianday(DtExpiration) > julianday('now')
+            );
             """;
         command.Parameters.AddWithValue("@channelId", channelId);
         command.Parameters.AddWithValue("@eventType", eventType);
-        command.Parameters.AddWithValue("@now", NowIso());
+
 
         var subscriptions = new List<Dictionary<string, object?>>();
         using var reader = command.ExecuteReader();
@@ -723,9 +741,9 @@ public class SOLIDDatabase
         command.CommandText = """
             DELETE FROM Subscriptions
             WHERE DtExpiration != ''
-              AND DtExpiration <= @now;
+            AND julianday(DtExpiration) <= julianday('now');
             """;
-        command.Parameters.AddWithValue("@now", NowIso());
+        
         return command.ExecuteNonQuery();
     }
 

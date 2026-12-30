@@ -15,7 +15,7 @@ public sealed class DataRecordService(
         var created = await database.CreateDataRecordAsync(
             appName,
             channelName,
-            record.ResourceName.Trim(),
+            record.ResourceName?.Trim() ?? "",
             record.ContentType,
             record.Content,
             record.DtExpiration);

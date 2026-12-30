@@ -36,15 +36,21 @@ public class DataRecordController : ControllerBase
     [ProducesResponseType(typeof(DataRecord), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetByName(
-        [FromRoute] string appName,
-        [FromRoute] string channelName,
-        [FromRoute] string recordName)
+    [FromRoute] string appName,
+    [FromRoute] string channelName,
+    [FromRoute] string recordName,
+    [FromHeader(Name = "solid-discovery")] string? discovery = null)
     {
-        var record = await _database.GetDataRecordByNameAsync(appName, channelName, recordName);
+        var record = await _database.GetDataRecordByNameAsync(
+        appName, channelName, recordName);
+
         if (record is null)
-            return NotFound(new { error = $"Data record '{recordName}' under channel '{channelName}' in app '{appName}' not found." });
-            
-        if (Request.Headers.TryGetValue("solid-discovery", out _))
+            return NotFound(new
+            {
+                error = $"Data record '{recordName}' under channel '{channelName}' in app '{appName}' not found."
+            });
+
+        if (discovery is not null)
         {
             return Ok(new List<string>());
         }
@@ -52,7 +58,10 @@ public class DataRecordController : ControllerBase
         return Ok(record);
     }
 
-    /// <summary>Creates a new data-record resource. Auto-generates resource-name if empty or already taken.</summary>
+    /// <summary>
+    /// Creates a new data-record or subscription resource.
+    /// Auto-generates resource-name if empty or already taken.
+    /// </summary>
     [HttpPost]
     [ProducesResponseType(typeof(DataRecord), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -62,22 +71,64 @@ public class DataRecordController : ControllerBase
         [FromRoute] string channelName,
         [FromBody] JsonElement request)
     {
-        if (!request.TryGetProperty("res-type", out var resTypeProperty))
+        // ERR02 - Validar existência e tipo do res-type
+        if (request.ValueKind != JsonValueKind.Object ||
+            !request.TryGetProperty("res-type", out var resTypeProperty) ||
+            resTypeProperty.ValueKind != JsonValueKind.String)
         {
-            return BadRequest(new { error = "A string 'res-type' is required." });
+            return BadRequest(new
+            {
+                error = "A string 'res-type' is required."
+            });
         }
 
         var resType = resTypeProperty.GetString();
+
+        // Validar os tipos permitidos dentro de um channel
         if (resType != "data-record" && resType != "subscription")
-            return BadRequest(new { error = "Invalid res-type. Expected 'data-record' or 'subscription'." });
+        {
+            return BadRequest(new
+            {
+                error = "Invalid res-type. Expected 'data-record' or 'subscription'."
+            });
+        }
+
+        // ERR04 - Validar dt-expiration para ambos os recursos
+        if (request.TryGetProperty("dt-expiration", out var expiration))
+        {
+            if (expiration.ValueKind != JsonValueKind.String)
+            {
+                return BadRequest(new
+                {
+                    error = "dt-expiration must be a string."
+                });
+            }
+
+            var expirationValue = expiration.GetString();
+
+            if (!string.IsNullOrEmpty(expirationValue) &&
+                (!expirationValue.Contains('T') ||
+                !expiration.TryGetDateTimeOffset(out _)))
+            {
+                return BadRequest(new
+                {
+                    error = "dt-expiration must be a valid ISO 8601 date-time or empty."
+                });
+            }
+        }
 
         try
         {
+            // Criar DataRecord
             if (resType == "data-record")
             {
                 var record = request.Deserialize<DataRecord>();
+
                 if (record is null)
-                    return BadRequest(new { error = "Invalid data-record body." });
+                    return BadRequest(new
+                    {
+                        error = "Invalid data-record body."
+                    });
 
                 var created = await _dataRecords.CreateDRAsync(
                     appName,
@@ -85,30 +136,62 @@ public class DataRecordController : ControllerBase
                     record);
 
                 if (created is null)
-                    return NotFound(new { error = $"Channel '{channelName}' under application '{appName}' not found." });
+                    return NotFound(new
+                    {
+                        error = $"Channel '{channelName}' under application '{appName}' not found."
+                    });
 
                 return Created(
                     $"/api/solid/{Uri.EscapeDataString(appName)}/{Uri.EscapeDataString(channelName)}/{Uri.EscapeDataString(created.ResourceName)}",
                     created);
             }
 
+            // Criar Subscription
             var subscription = request.Deserialize<Subscription>();
+
             if (subscription is null)
-                return BadRequest(new { error = "Invalid subscription body." });
+                return BadRequest(new
+                {
+                    error = "Invalid subscription body."
+                });
 
-            if(subscription.EVT != 1 && subscription.EVT != 2)
-                return BadRequest(new { error = "evt only accpts values 1 and 2." });
+            // Validar evento
+            if (subscription.EVT != 1 && subscription.EVT != 2)
+            {
+                return BadRequest(new
+                {
+                    error = "evt only accepts values 1 and 2."
+                });
+            }
 
-            var createdSubscription = await _database.CreateSubscriptionAsync(
-                appName,
-                channelName,
-                subscription.ResourceName.Trim(),
-                subscription.EVT,
-                subscription.Endpoint,
-                subscription.DtExpiration);
+            // ERR03 - Validar endpoint HTTP, HTTPS ou MQTT
+            if (!Uri.TryCreate(subscription.Endpoint,
+                            UriKind.Absolute, out var uri)
+                || string.IsNullOrWhiteSpace(uri.Host)
+                || (uri.Scheme != "http"
+                    && uri.Scheme != "https"
+                    && uri.Scheme != "mqtt"))
+            {
+                return BadRequest(new
+                {
+                    error = "Invalid subscription endpoint."
+                });
+            }
+
+            var createdSubscription =
+                await _database.CreateSubscriptionAsync(
+                    appName,
+                    channelName,
+                    subscription.ResourceName?.Trim() ?? "",
+                    subscription.EVT,
+                    subscription.Endpoint,
+                    subscription.DtExpiration);
 
             if (createdSubscription is null)
-                return NotFound(new { error = $"Channel '{channelName}' under application '{appName}' not found." });
+                return NotFound(new
+                {
+                    error = $"Channel '{channelName}' under application '{appName}' not found."
+                });
 
             return Created(
                 $"/api/solid/{Uri.EscapeDataString(appName)}/{Uri.EscapeDataString(channelName)}/subs/{Uri.EscapeDataString(createdSubscription.ResourceName)}",
@@ -116,15 +199,29 @@ public class DataRecordController : ControllerBase
         }
         catch (JsonException e)
         {
-            _logger.LogWarning(e, "Invalid request body for resource type {ResourceType}.", resType);
-            return BadRequest(new { error = $"Invalid {resType} body." });
+            _logger.LogWarning(
+                e,
+                "Invalid request body for resource type {ResourceType}.",
+                resType);
+
+            return BadRequest(new
+            {
+                error = $"Invalid {resType} body."
+            });
         }
         catch (Exception e)
         {
-            _logger.LogError(e, "Failed to create resource of type {ResourceType}.", resType);
-            return StatusCode(StatusCodes.Status500InternalServerError, new { error = "Failed to create resource." });
+            _logger.LogError(
+                e,
+                "Failed to create resource of type {ResourceType}.",
+                resType);
+
+            return StatusCode(
+                StatusCodes.Status500InternalServerError,
+                new { error = "Failed to create resource." });
         }
     }
+
 
     /// <summary>Deletes a data-record or subscription resource.</summary>
     [HttpDelete("{resourceName}")]

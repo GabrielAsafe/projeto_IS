@@ -10,9 +10,17 @@
     </xs:complexType>
   </xs:element>
 
+  <xs:simpleType name="EventType">
+    <xs:restriction base="xs:string">
+        <xs:enumeration value="creation"/>
+        <xs:enumeration value="deletion"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+
   <xs:complexType name="NotificationType">
     <xs:sequence>
-      <xs:element name="event"    type="xs:string"/>
+      <xs:element name="event" type="EventType"/>
       <xs:element name="path"     type="xs:string"/>
       <xs:element name="resource" type="ResourceType"/>
       <xs:element name="receivedAt" type="xs:dateTime"/>
@@ -25,7 +33,7 @@
       <xs:element name="resource-name"  type="xs:string"/>
       <xs:element name="content-type"   type="xs:string"/>
       <xs:element name="content"        type="xs:string"/>
-      <xs:element name="dt-creation"    type="xs:string"/>
+      <xs:element name="dt-creation" type="xs:dateTime"/>
       <xs:element name="dt-expiration"  type="xs:string"/>
     </xs:sequence>
   </xs:complexType>

@@ -3,9 +3,17 @@ using WaterValve;
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddOpenApi();
 
-// Register services
+var threshold = builder.Configuration
+    .GetValue<int>("Valve:Threshold", 40);
+
+if (threshold < 0 || threshold > 100)
+{
+    throw new InvalidOperationException(
+        "Threshold must be between 0 and 100.");
+}
+
 builder.Services.AddSingleton<ValveService>(sp =>
-    new ValveService { Threshold = 40 });
+    new ValveService { Threshold = threshold });
 
 builder.Services.AddSingleton<XmlNotificationStorage>(sp =>
 {

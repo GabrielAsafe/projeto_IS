@@ -67,11 +67,26 @@ public static class NotificationHandler
         Console.WriteLine($"Notification: event={payload.Event}, " +
                           $"content={payload.Resource.Content}");
 
-        await storage.SaveAsync(payload);
+        bool valid = await storage.SaveAsync(payload);
 
-        if (payload.Event == "creation" &&
-            int.TryParse(payload.Resource.Content, out int humidity))
+        if (!valid)
         {
+            ctx.Response.StatusCode = 400;
+            await ctx.Response.WriteAsync("Invalid notification");
+            return;
+        }
+
+        if (payload.Event == "creation")
+        {
+            if (!int.TryParse(payload.Resource.Content, out int humidity)
+                || humidity < 0
+                || humidity > 100)
+            {
+                ctx.Response.StatusCode = 400;
+                await ctx.Response.WriteAsync("Invalid humidity.");
+                return;
+            }
+
             valve.ProcessHumidity(humidity);
         }
 

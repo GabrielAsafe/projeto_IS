@@ -8,3 +8,16 @@ Simulation/WaterValve/bin
 Simulation/WaterValve/obj
 
 Data/database.db-*
+# SQLite - desenvolvimento
+Data/dev.db
+Data/dev.db-*
+
+# SQLite - ficheiros temporários
+Data/database.db-*
+
+# Resultados locais dos testes
+resultados-*.json
+
+# Ficheiros temporários de validação
+alteracoes.txt
+Amostra/

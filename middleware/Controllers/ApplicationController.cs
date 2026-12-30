@@ -19,46 +19,76 @@ public class ApplicationController : ControllerBase
     }
 
 
-    /// <summary>Discovers resources recursively from the root /api/solid scope using the solid-discovery header.</summary>
+    /// <summary>
+    /// Discovers resources recursively from the root.
+    /// </summary>
+    /// <param name="discoveryType">
+    /// application, channel, data-record or subscription.
+    /// </param>
     [HttpGet]
     [ProducesResponseType(typeof(List<string>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    public async Task<IActionResult> DiscoverRoot()
+    //header é obrigatório porque o enunciado proíbe o GET genérico de todos os recursos
+    public async Task<IActionResult> DiscoverRoot(
+        [FromHeader(Name = "solid-discovery")]
+        [System.ComponentModel.DataAnnotations.Required]
+        string discoveryType)
     {
-        if (!Request.Headers.TryGetValue("solid-discovery", out var value)
-            || string.IsNullOrWhiteSpace(value))
+        if (string.IsNullOrWhiteSpace(discoveryType))
         {
-            return BadRequest(new { error = "The 'solid-discovery' header is required on GET /api/solid." });
+            return BadRequest(new
+            {
+                error = "The 'solid-discovery' header is required."
+            });
         }
 
-        var discovery = await _discovery.GetDiscoveryAsync(value.ToString().Trim());
+        var discovery = await _discovery.GetDiscoveryAsync(
+            discoveryType.Trim());
+
         return Ok(discovery);
     }
     
-    /// <summary>Gets a application.</summary>
+    /// <summary>
+    /// Gets an application or discovers its descendants.
+    /// </summary>
+    /// <param name="name">Application name.</param>
+    /// <param name="discoveryType">
+    /// application, channel, data-record or subscription.
+    /// </param>
     [HttpGet("{name}")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> GetByName([FromRoute] string name)
+    public async Task<IActionResult> GetByName(
+        [FromRoute] string name,
+        [FromHeader(Name = "solid-discovery")]
+        string? discoveryType = null)
     {
-        var application = await _database.GetApplicationByNameAsync(name);
-        if (application is null)
-            return NotFound(new { error = $"Application '{name}' not found." });
+        var application =
+            await _database.GetApplicationByNameAsync(name);
 
-        if (Request.Headers.TryGetValue("solid-discovery", out var value))
+        if (application is null)
+            return NotFound(new
+            {
+                error = $"Application '{name}' not found."
+            });
+
+        if (discoveryType is not null)
         {
-            if (Array.IndexOf(["application"], value.ToString()) != -1)
+            if (discoveryType.Trim() == "application")
             {
                 return Ok(new List<string>());
             }
 
-            var discovery = await _discovery.GetDiscoveryAsync(value!, name);
+            var discovery = await _discovery.GetDiscoveryAsync(
+                discoveryType.Trim(), name);
+
             return Ok(discovery);
         }
 
         return Ok(application);
     }
 
+    
     /// <summary>Creates a new application resource. Auto-generates resource-name if empty or already taken.</summary>
     [HttpPost]
     [ProducesResponseType(typeof(Application), StatusCodes.Status201Created)]

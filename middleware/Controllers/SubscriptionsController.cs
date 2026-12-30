@@ -25,13 +25,19 @@ public class SubscriptionsController : ControllerBase
     public async Task<IActionResult> GetByName(
         [FromRoute] string appName,
         [FromRoute] string channelName,
-        [FromRoute] string subName)
+        [FromRoute] string subName,
+        [FromHeader(Name = "solid-discovery")] string? discovery = null)
     {
-        var record = await _database.GetSubscriptionByNameAsync(appName, channelName, subName);
-        if (record is null)
-            return NotFound(new { error = $"Subscription '{subName}' under channel '{channelName}' in app '{appName}' not found." });
+        var record = await _database.GetSubscriptionByNameAsync(
+            appName, channelName, subName);
 
-        if (Request.Headers.TryGetValue("solid-discovery", out _))
+        if (record is null)
+            return NotFound(new
+            {
+                error = $"Subscription '{subName}' under channel '{channelName}' in app '{appName}' not found."
+            });
+
+        if (discovery is not null)
         {
             return Ok(new List<string>());
         }

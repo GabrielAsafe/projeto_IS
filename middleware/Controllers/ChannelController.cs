@@ -18,24 +18,43 @@ public class ChannelController : ControllerBase
         _discovery = discovery;
     }
 
-    /// <summary>Gets a Channel.</summary>
+    /// <summary>
+    /// Gets a channel or discovers its descendants.
+    /// </summary>
+    /// <param name="appName">Application name.</param>
+    /// <param name="name">Channel name.</param>
+    /// <param name="discoveryType">
+    /// application, channel, data-record or subscription.
+    /// </param>
     [HttpGet("{name}")]
     [ProducesResponseType(typeof(Channel), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> GetByName([FromRoute] string appName, [FromRoute] string name)
+    //O [FromHeader] permite ao ASP.NET identificar explicitamente o parâmetro recebido no cabeçalho HTTP
+    public async Task<IActionResult> GetByName(
+        [FromRoute] string appName,
+        [FromRoute] string name,
+        [FromHeader(Name = "solid-discovery")]
+        string? discoveryType = null)
     {
-        var channel = await _database.GetChannelByNameAsync(appName, name);
-        if (channel is null)
-            return NotFound(new { error = $"Channel '{name}' under application '{appName}' not found." });
+        var channel = await _database
+            .GetChannelByNameAsync(appName, name);
 
-        if (Request.Headers.TryGetValue("solid-discovery", out var value))
+        if (channel is null)
+            return NotFound(new
+            {
+                error = $"Channel '{name}' under application '{appName}' not found."
+            });
+
+        if (discoveryType is not null)
         {
-            if (Array.IndexOf(["application", "channel"], value.ToString()) != -1)
+            if (discoveryType.Trim() is "application" or "channel")
             {
                 return Ok(new List<string>());
             }
 
-            var discovery = await _discovery.GetDiscoveryAsync(value!, appName, name);
+            var discovery = await _discovery.GetDiscoveryAsync(
+                discoveryType.Trim(), appName, name);
+
             return Ok(discovery);
         }
 

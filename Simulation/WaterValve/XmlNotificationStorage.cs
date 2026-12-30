@@ -22,7 +22,8 @@ public class XmlNotificationStorage
         }
     }
 
-    public async Task SaveAsync(NotificationPayload payload)
+
+    public async Task<bool> SaveAsync(NotificationPayload payload)
     {
         await _lock.WaitAsync();
         try
@@ -50,7 +51,23 @@ public class XmlNotificationStorage
                 element.Add(new XElement("validationErrors",
                     errors.Select(e => new XElement("error", e))
                 ));
-                Console.WriteLine($"XML validation failed: {string.Join(", ", errors)}");
+
+                var rejectedPath = Path.Combine(
+                    Path.GetDirectoryName(_xmlPath) ?? "",
+                    "invalid-notifications.xml");
+
+                var rejected = File.Exists(rejectedPath)
+                    ? XDocument.Load(rejectedPath)
+                    : new XDocument(
+                        new XElement("invalidNotifications"));
+
+                rejected.Root!.Add(element);
+                rejected.Save(rejectedPath);
+
+                Console.WriteLine(
+                    $"XML validation failed: {string.Join(", ", errors)}");
+
+                return false;
             }
             else
             {
@@ -60,12 +77,13 @@ public class XmlNotificationStorage
 
             doc.Root!.Add(element);
             doc.Save(_xmlPath);
-
+            return true;
         }
 
         finally
         {
             _lock.Release();
+            
         }
     }
 
@@ -74,7 +92,11 @@ public class XmlNotificationStorage
         var errors = new List<string>();
 
         if (!File.Exists(_xsdPath))
-            return errors;
+        {
+            throw new FileNotFoundException(
+                "The notification XSD file was not found.",
+                _xsdPath);
+        }
 
         var testDoc = new XDocument(existingDoc);
         testDoc.Root!.Add(newElement);

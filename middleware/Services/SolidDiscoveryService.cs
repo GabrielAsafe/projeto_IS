@@ -28,7 +28,7 @@ public sealed class SolidDiscoveryService : ISolidDiscoveryService
             var apps = await _database.GetAllApplicationsAsync();
 
             if (type == "application")
-                return apps.Select(a => $"{baseUrl}/{a.ResourceName}").ToList();
+                return apps.Select(a => $"{baseUrl}/{Escape(a.ResourceName)}").ToList();
 
             var results = new List<string>();
             foreach (var app in apps)
@@ -40,13 +40,13 @@ public sealed class SolidDiscoveryService : ISolidDiscoveryService
         }
 
         var channels = await GetChannelsAsync(appName, channelName);
-        var appUrlChannels = $"{baseUrl}/{appName}";
+        var appUrlChannels = $"{baseUrl}/{Escape(appName)}";
 
         switch (type)
         {
             case "channel":
                 return channels
-                    .Select(channel => $"{appUrlChannels}/{channel.ResourceName}")
+                    .Select(channel => $"{appUrlChannels}/{Escape(channel.ResourceName)}")
                     .ToList();
 
             case "data-record":
@@ -58,9 +58,9 @@ public sealed class SolidDiscoveryService : ISolidDiscoveryService
                         if (records is null)
                             continue;
 
-                        var channelUrl = $"{appUrlChannels}/{channel.ResourceName}";
+                        var channelUrl = $"{appUrlChannels}/{Escape(channel.ResourceName)}";
                         urls.AddRange(records.Select(record =>
-                            $"{channelUrl}/{record.ResourceName}"));
+                            $"{channelUrl}/{Escape(record.ResourceName)}"));
                     }
 
                     return urls;
@@ -75,9 +75,9 @@ public sealed class SolidDiscoveryService : ISolidDiscoveryService
                         if (subscriptions is null)
                             continue;
 
-                        var channelUrl = $"{appUrlChannels}/{channel.ResourceName}/subs";
+                        var channelUrl = $"{appUrlChannels}/{Escape(channel.ResourceName)}/subs";
                         urls.AddRange(subscriptions.Select(subscription =>
-                            $"{channelUrl}/{subscription.ResourceName}"));
+                            $"{channelUrl}/{Escape(subscription.ResourceName)}"));
                     }
 
                     return urls;
